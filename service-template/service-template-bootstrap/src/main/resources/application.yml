@@ -1,0 +1,142 @@
+# Configuración base del microservicio. Las conexiones y secretos (BD, Redis, OAuth2) se definen
+# fuera del repositorio en PGFC/backend-config/service-template.properties (carpeta hermana del repo); los de
+# RabbitMQ, en PGFC/backend-config/rabbitmq-local.properties (spring.rabbitmq.*, vhost smr).
+# La ruta por defecto es relativa a la carpeta del microservicio (service-template/); en contenedores
+# o CI define BACKEND_CONFIG_DIR con ruta absoluta.
+spring:
+  application:
+    name: service-template
+  config:
+    import:
+      - optional:file:${BACKEND_CONFIG_DIR:../../backend-config}/service-template.properties
+      - optional:file:${BACKEND_CONFIG_DIR:../../backend-config}/rabbitmq-local.properties
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      pool-name: service-template-pool
+      # Cuenta la conexión que retiene el relay del outbox mientras espera las confirmaciones (ADR-011).
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 3000
+      max-lifetime: 1800000
+  data:
+    redis:
+      timeout: 2s
+      lettuce:
+        pool:
+          enabled: true
+          max-active: 16
+          max-idle: 8
+          min-idle: 0
+          max-wait: 500ms
+  # Publicación solo desde el outbox, con publisher confirms y devolución de los mensajes sin ruta (ADR-010/011).
+  rabbitmq:
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    connection-timeout: 3s
+  cache:
+    type: redis
+    redis:
+      time-to-live: 10m
+      cache-null-values: false
+  mvc:
+    problemdetails:
+      enabled: true
+  web:
+    error:
+      include-stacktrace: never
+      include-message: never
+
+
+server:
+  shutdown: graceful
+  servlet:
+    # Prefijo público de la API (ADR-022 §3.1): la ruta llega completa desde el gateway. Los controladores siguen en
+    # /v1/...; Actuator queda en /<api>/actuator/**.
+    context-path: /${spring.application.name}
+  # Detrás del gateway (ADR-022): la IP de origen (auditoría, ADR-026) sale de X-Forwarded-For.
+  forward-headers-strategy: framework
+
+# Auditoría hacia M0 audit-monitoring (ADR-026). La clave pública de M0 está en backend-config; la privada solo la
+# tiene M0. En desarrollo, el par de prueba de backend-config/audit-monitoring/ (nunca el de producción).
+smr:
+  # Dos emisores de confianza (ADR-015 y ADR-029 §3.4). La audiencia es la de esta API; los emisores (users = M01,
+  # applications = Cognito: issuer, jwk-set-uri y allowed-client-ids) se definen por ambiente en backend-config.
+  # Sin ellos la aplicación no arranca.
+  security:
+    jwt:
+      audience: smr-${spring.application.name}
+
+  audit:
+    producer: ${spring.application.name}
+    exchange: smr.${spring.application.name}.audit
+    routing-key: audit-entry.v1
+    public-key-location: file:${BACKEND_CONFIG_DIR:../../backend-config}/audit-monitoring/audit-public.pem
+    key-version: "1"
+    # Catálogo de agregados auditables (ADR-026 §3.6). Los nombres de campo son los de la fila (*Row).
+    # MANDATORY: datos personales, roles, cuentas y dinero; no se pueden quitar desde M0.
+    # OPTIONAL: catálogos y configuración; M0 descarta los inactivos al consumir.
+    aggregates:
+      CatalogItem:
+        audit-class: OPTIONAL
+        default-active: true
+        secret-fields: []
+        masked-fields: []
+        last-four-fields: []
+
+  # Relay del outbox (ADR-011 §3.4); los valores son los iniciales del ADR y se ajustan por API.
+  outbox:
+    relay:
+      enabled: true
+      poll-interval: 1s
+      batch-size: 100
+      confirm-timeout: 5s
+      max-attempts: 10
+      initial-backoff: 1s
+      max-backoff: 10m
+
+# Bulkhead del WRITE_REQUEST (ADR-026 §3.5.2): sin espera; si está lleno, la entrada sale por el logger AUDIT.
+resilience4j:
+  bulkhead:
+    instances:
+      auditFailedWrite:
+        max-concurrent-calls: 4
+        max-wait-duration: 0ms
+
+mybatis:
+  mapper-locations: classpath*:mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+    default-statement-timeout: 5
+
+# Documentación deshabilitada por defecto; se habilita en el perfil dev.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+      # liveness: solo el estado del proceso; readiness: además BD y Redis disponibles.
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,db,redis
+
+logging:
+  structured:
+    format:
+      console: ecs

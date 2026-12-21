@@ -1,0 +1,751 @@
+openapi: 3.1.0
+info:
+  title: service-template API
+  version: 1.0.0
+  description: >-
+    Contrato API-First del microservicio service-template. Toda modificación de endpoints o payloads
+    inicia en este archivo y se regenera con openapi-generator.
+
+
+    Seguridad (ADR-015 y ADR-029): cada operación exige un token de acceso. Los usuarios usan el token de
+    M01 con el rol indicado en la descripción; las aplicaciones, el token de Cognito con el scope
+    `smr-service-template/<resource>:<action>` indicado en la descripción.
+
+
+    Errores (ADR-016): toda respuesta de error es `application/problem+json`; el consumidor decide por
+    `type` (`urn:smr:problem:common:<code>` o `urn:smr:problem:service-template:<code>`) y, ante un
+    `type` desconocido, por `status`.
+servers:
+  - url: /service-template
+security:
+  - bearerAuth: []
+tags:
+  - name: CatalogItems
+    description: >-
+      Ítems de catálogo genéricos (tabla `lista`): países, bancos, monedas, profesiones y otros valores
+      de referencia agrupados por tipo de catálogo.
+paths:
+  /v1/catalog-items:
+    get:
+      tags: [CatalogItems]
+      operationId: listCatalogItems
+      summary: Listar ítems de catálogo
+      description: >-
+        Retorna una página de ítems de catálogo ordenada por tipo de catálogo, orden de presentación e
+        identificador. Permite filtrar por tipo de catálogo y estado.
+
+
+        Rol: `smr-catalog-manager` (usuarios) o scope `smr-service-template/catalog-items:read` (aplicaciones).
+      parameters:
+        - name: catalogType
+          in: query
+          required: false
+          description: Tipo de catálogo a filtrar (ej. `PAIS`, `BANCO`, `MONEDA`).
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 30
+          example: MONEDA
+        - name: status
+          in: query
+          required: false
+          description: Estado de los ítems a filtrar.
+          schema:
+            $ref: '#/components/schemas/CatalogItemStatus'
+        - name: page
+          in: query
+          required: false
+          description: Número de página, iniciando en 0.
+          schema:
+            type: integer
+            format: int32
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          description: Cantidad de ítems por página.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: Página de ítems de catálogo.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/X-Correlation-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogItemPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags: [CatalogItems]
+      operationId: createCatalogItem
+      summary: Registrar ítem de catálogo
+      description: >-
+        Registra un nuevo ítem de catálogo en estado activo.
+
+
+        Rol: `smr-catalog-manager` (usuarios) o scope `smr-service-template/catalog-items:write` (aplicaciones).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogItemCreateRequest'
+      responses:
+        '201':
+          description: Ítem de catálogo registrado.
+          headers:
+            Location:
+              description: URI del ítem de catálogo registrado.
+              schema:
+                type: string
+                format: uri
+            X-Correlation-Id:
+              $ref: '#/components/headers/X-Correlation-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogItemResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/CatalogItemIdConflict'
+        '422':
+          $ref: '#/components/responses/InvalidCatalogItem'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /v1/catalog-items/{catalogItemId}:
+    parameters:
+      - $ref: '#/components/parameters/CatalogItemId'
+    get:
+      tags: [CatalogItems]
+      operationId: getCatalogItem
+      summary: Obtener ítem de catálogo
+      description: >-
+        Retorna el ítem de catálogo indicado, activo o inactivo.
+
+
+        Rol: `smr-catalog-manager` (usuarios) o scope `smr-service-template/catalog-items:read` (aplicaciones).
+      responses:
+        '200':
+          description: Ítem de catálogo encontrado.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/X-Correlation-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogItemResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/CatalogItemNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    put:
+      tags: [CatalogItems]
+      operationId: updateCatalogItem
+      summary: Actualizar ítem de catálogo
+      description: >-
+        Reemplaza todos los datos editables del ítem de catálogo, incluido su estado. Los campos opcionales
+        omitidos quedan vacíos. Requiere la `version` obtenida en la última lectura (bloqueo optimista): si el
+        ítem fue modificado después, responde 409 y debe consultarse nuevamente.
+
+
+        Rol: `smr-catalog-manager` (usuarios) o scope `smr-service-template/catalog-items:write` (aplicaciones).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogItemUpdateRequest'
+      responses:
+        '200':
+          description: Ítem de catálogo actualizado.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/X-Correlation-Id'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogItemResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/CatalogItemNotFound'
+        '409':
+          $ref: '#/components/responses/ConcurrencyConflict'
+        '422':
+          $ref: '#/components/responses/InvalidCatalogItem'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    delete:
+      tags: [CatalogItems]
+      operationId: deactivateCatalogItem
+      summary: Desactivar ítem de catálogo
+      description: >-
+        Eliminación lógica: cambia el estado del ítem a `INACTIVE` e incrementa su `version`. El registro se
+        conserva porque otros datos pueden referenciarlo. Repetir la operación sobre un ítem inactivo no
+        produce cambios.
+
+
+        Rol: `smr-catalog-manager` (usuarios) o scope `smr-service-template/catalog-items:write` (aplicaciones).
+      responses:
+        '204':
+          description: Ítem de catálogo desactivado.
+          headers:
+            X-Correlation-Id:
+              $ref: '#/components/headers/X-Correlation-Id'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/CatalogItemNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        Token de acceso JWT `RS256` de uno de dos emisores (ADR-015 y ADR-029). Usuarios: token de M01
+        `platform-security` con `aud` igual a `smr-service-template` (otra o ausente: `401`) y los roles en
+        `roles` (`smr-<role>`). Aplicaciones: token `client_credentials` de Amazon Cognito con los scopes en
+        `scope` (`smr-service-template/<resource>:<action>`; los de otra API no cuentan). Ambos deben ser
+        tokens de acceso (`token_use=access`) de un cliente permitido. En desarrollo, perfil `local-jwt` o
+        Mock OAuth2 Server, con la misma forma.
+  headers:
+    X-Correlation-Id:
+      description: >-
+        Identificador de correlación propagado entre servicios. Se acepta en la petición (si falta, el
+        servicio lo genera) y se devuelve en toda respuesta, incluidas las de error.
+      schema:
+        type: string
+        maxLength: 100
+    Retry-After:
+      description: Segundos que el cliente debe esperar antes de reintentar.
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: >-
+        Clave única (UUID) que genera el cliente por cada intento lógico de una operación crítica
+        (ADR-009). Repetir la petición con la misma clave y el mismo contenido devuelve la respuesta
+        guardada sin repetir el efecto; si la primera sigue en curso responde 409
+        `idempotency-request-in-progress`, y con otro contenido responde 422 `idempotency-key-reused`.
+        Solo se declara en las operaciones críticas de `patrones-distribuidos-datos.md`.
+      schema:
+        type: string
+        format: uuid
+    CatalogItemId:
+      name: catalogItemId
+      in: path
+      required: true
+      description: Identificador del ítem de catálogo.
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+      example: 120
+  schemas:
+    CatalogItemStatus:
+      type: string
+      description: Estado del ítem de catálogo.
+      enum: [ACTIVE, INACTIVE]
+      example: ACTIVE
+    CatalogItemCreateRequest:
+      type: object
+      description: Datos para registrar un ítem de catálogo.
+      required: [catalogType, description]
+      properties:
+        catalogType:
+          type: string
+          minLength: 1
+          maxLength: 30
+          description: Tipo de catálogo al que pertenece el ítem.
+          example: MONEDA
+        code:
+          type: string
+          maxLength: 30
+          description: Código funcional del ítem dentro de su catálogo.
+          example: PEN
+        description:
+          type: string
+          minLength: 1
+          maxLength: 300
+          description: Descripción visible del ítem.
+          example: Sol peruano
+        siafCode:
+          type: string
+          maxLength: 10
+          description: Código equivalente en el SIAF.
+          example: '1'
+        sortOrder:
+          type: integer
+          format: int32
+          description: Orden de presentación dentro del catálogo.
+          example: 1
+        tag:
+          type: string
+          maxLength: 100
+          description: Etiqueta libre de agrupación o búsqueda.
+          example: moneda-nacional
+        concytecCode:
+          type: string
+          maxLength: 10
+          description: Código equivalente en CONCYTEC.
+          example: '01'
+        parentId:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Identificador del ítem de catálogo superior, si el ítem es jerárquico.
+          example: 45
+    CatalogItemUpdateRequest:
+      type: object
+      description: Datos completos para reemplazar un ítem de catálogo existente.
+      required: [catalogType, description, status, version]
+      properties:
+        catalogType:
+          type: string
+          minLength: 1
+          maxLength: 30
+          description: Tipo de catálogo al que pertenece el ítem.
+          example: MONEDA
+        code:
+          type: string
+          maxLength: 30
+          description: Código funcional del ítem dentro de su catálogo.
+          example: PEN
+        description:
+          type: string
+          minLength: 1
+          maxLength: 300
+          description: Descripción visible del ítem.
+          example: Sol peruano
+        siafCode:
+          type: string
+          maxLength: 10
+          description: Código equivalente en el SIAF.
+          example: '1'
+        sortOrder:
+          type: integer
+          format: int32
+          description: Orden de presentación dentro del catálogo.
+          example: 1
+        tag:
+          type: string
+          maxLength: 100
+          description: Etiqueta libre de agrupación o búsqueda.
+          example: moneda-nacional
+        concytecCode:
+          type: string
+          maxLength: 10
+          description: Código equivalente en CONCYTEC.
+          example: '01'
+        parentId:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Identificador del ítem de catálogo superior, si el ítem es jerárquico.
+          example: 45
+        status:
+          $ref: '#/components/schemas/CatalogItemStatus'
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Versión del ítem obtenida en la última lectura (bloqueo optimista).
+          example: 3
+    CatalogItemResponse:
+      type: object
+      description: Ítem de catálogo.
+      required: [id, catalogType, status, version]
+      properties:
+        id:
+          type: integer
+          format: int32
+          description: Identificador del ítem de catálogo.
+          example: 120
+        catalogType:
+          type: string
+          description: Tipo de catálogo al que pertenece el ítem.
+          example: MONEDA
+        code:
+          type: string
+          description: Código funcional del ítem dentro de su catálogo.
+          example: PEN
+        description:
+          type: string
+          description: Descripción visible del ítem.
+          example: Sol peruano
+        siafCode:
+          type: string
+          description: Código equivalente en el SIAF.
+          example: '1'
+        sortOrder:
+          type: integer
+          format: int32
+          description: Orden de presentación dentro del catálogo.
+          example: 1
+        tag:
+          type: string
+          description: Etiqueta libre de agrupación o búsqueda.
+          example: moneda-nacional
+        concytecCode:
+          type: string
+          description: Código equivalente en CONCYTEC.
+          example: '01'
+        parentId:
+          type: integer
+          format: int32
+          description: Identificador del ítem de catálogo superior.
+          example: 45
+        status:
+          $ref: '#/components/schemas/CatalogItemStatus'
+        version:
+          type: integer
+          format: int64
+          description: Versión vigente del ítem; debe enviarse al actualizarlo.
+          example: 3
+    CatalogItemPage:
+      type: object
+      description: Página de ítems de catálogo.
+      required: [items, page, size, totalElements]
+      properties:
+        items:
+          type: array
+          description: Ítems de la página solicitada.
+          items:
+            $ref: '#/components/schemas/CatalogItemResponse'
+        page:
+          type: integer
+          format: int32
+          description: Número de página retornada, iniciando en 0.
+          example: 0
+        size:
+          type: integer
+          format: int32
+          description: Tamaño de página solicitado.
+          example: 50
+        totalElements:
+          type: integer
+          format: int64
+          description: Total de ítems que cumplen el filtro.
+          example: 56
+    ProblemDetail:
+      type: object
+      description: >-
+        Respuesta de error estándar RFC 9457 (ADR-016). Nunca incluye trazas, nombres de clases, SQL, hosts
+        internos, datos personales ni la respuesta de otra API o proveedor.
+      required: [type, title, status, detail, instance, correlationId]
+      properties:
+        type:
+          type: string
+          format: uri
+          pattern: '^urn:smr:problem:[a-z0-9-]+:[a-z0-9-]+$'
+          description: >-
+            URN estable del tipo de problema: `urn:smr:problem:common:<code>` o
+            `urn:smr:problem:service-template:<code>`. Es lo que el consumidor usa para decidir.
+          example: urn:smr:problem:service-template:catalog-item-not-found
+        title:
+          type: string
+          description: Resumen en español, fijo por tipo de problema.
+          example: Ítem de catálogo no encontrado
+        status:
+          type: integer
+          format: int32
+          description: Código de estado HTTP, igual al de la respuesta.
+          example: 404
+        detail:
+          type: string
+          description: Explicación funcional en español de esta ocurrencia, sin datos personales ni valores enviados.
+          example: No existe el ítem de catálogo con identificador 120.
+        instance:
+          type: string
+          format: uri-reference
+          description: Ruta de la petición que originó el problema.
+          example: /v1/catalog-items/120
+        correlationId:
+          type: string
+          description: Valor de `X-Correlation-Id` de la petición, para buscar en logs y trazas.
+          example: 4f1c2a9e-8b7d-4c3e-9a51-2f6d0e7b1c88
+        errors:
+          type: array
+          description: Solo en errores de validación (`validation-error`), una entrada por campo inválido.
+          items:
+            $ref: '#/components/schemas/ProblemFieldError'
+    ProblemFieldError:
+      type: object
+      description: >-
+        Campo inválido de una solicitud. Lleva exactamente una ubicación: `pointer` (cuerpo), `parameter`
+        (ruta o consulta) o `header` (cabecera). No devuelve el valor rechazado.
+      required: [detail]
+      properties:
+        detail:
+          type: string
+          description: Motivo del rechazo en español.
+          example: no debe estar vacío
+        pointer:
+          type: string
+          description: JSON Pointer al campo del cuerpo.
+          example: '#/description'
+        parameter:
+          type: string
+          description: Nombre del parámetro de ruta o de consulta.
+          example: size
+        header:
+          type: string
+          description: Nombre de la cabecera.
+          example: Idempotency-Key
+  responses:
+    # --- Problemas comunes (urn:smr:problem:common:<code>) ---
+    BadRequest:
+      description: >-
+        La solicitud no cumple las validaciones del contrato (`validation-error`, con `errors`) o el cuerpo no
+        se puede leer (`malformed-request`).
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/X-Correlation-Id'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          examples:
+            validationError:
+              summary: Validación del contrato
+              value:
+                type: urn:smr:problem:common:validation-error
+                title: Solicitud inválida
+                status: 400
+                detail: La solicitud tiene campos inválidos.
+                instance: /v1/catalog-items
+                correlationId: 4f1c2a9e-8b7d-4c3e-9a51-2f6d0e7b1c88
+                errors:
+                  - pointer: '#/description'
+                    detail: no debe estar vacío
+            malformedRequest:
+              summary: Cuerpo ilegible
+              value:
+                type: urn:smr:problem:common:malformed-request
+                title: Solicitud mal formada
+                status: 400
+                detail: El cuerpo de la solicitud no es un JSON válido.
+                instance: /v1/catalog-items
+                correlationId: 4f1c2a9e-8b7d-4c3e-9a51-2f6d0e7b1c88
+    Unauthorized:
+      description: >-
+        Token de acceso ausente, vencido, de otro emisor, que no es de acceso o de un cliente no permitido
+        (`unauthenticated`). La causa técnica se informa en la cabecera `WWW-Authenticate` (RFC 6750); el
+        cuerpo solo contiene un mensaje funcional.
+      headers:
+        WWW-Authenticate:
+          description: 'Esquema `Bearer` con `error="invalid_token"` y `error_description` cuando el token fue rechazado.'
+          schema:
+            type: string
+        X-Correlation-Id:
+          $ref: '#/components/headers/X-Correlation-Id'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: urn:smr:problem:common:unauthenticated
+            title: No autenticado
+            status: 401
+            detail: Se requiere un token de acceso válido.
+            instance: /v1/catalog-items
+            correlationId: 4f1c2a9e-8b7d-4c3e-9a51-2f6d0e7b1c88
+    Forbidden:
+      description: El token es válido pero no tiene el scope o el rol requerido, o el recurso no pertenece al usuario (`forbidden`).
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/X-Correlation-Id'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: urn:smr:problem:common:forbidden
+            title: Acceso denegado
+            status: 403
+            detail: No tiene permisos para realizar esta operación.
+            instance: /v1/catalog-items
+            correlationId: 4f1c2a9e-8b7d-4c3e-9a51-2f6d0e7b1c88
+    ConcurrencyConflict:
+      description: >-
+        La `version` enviada no coincide con la vigente porque el recurso fue modificado por otra operación
+        (`concurrency-conflict`). Debe consultarse nuevamente.
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/X-Correlation-Id'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: urn:smr:problem:common:concurrency-conflict
+            title: Conflicto de concurrencia
+            status: 409
+            detail: El ítem de catálogo 120 fue modificado por otra operación. Consulte su versión vigente e intente nuevamente.
+            instance: /v1/catalog-items/120
+            correlationId: 4f1c2a9e-8b7d-4c3e-9a51-2f6d0e7b1c88
+    TooManyRequests:
+      description: >-
+        Se superó el límite de peticiones (`rate-limited`). Se declara solo en las operaciones con
+        `@RateLimiter`; la cabecera `Retry-After` indica cuándo reintentar.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/Retry-After'
+        X-Correlation-Id:
+          $ref: '#/components/headers/X-Correlation-Id'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: urn:smr:problem:common:rate-limited
+            title: Demasiadas solicitudes
+            status: 429
+            detail: Se superó el límite de solicitudes. Intente nuevamente más tarde.
+            instance: /v1/catalog-items
+            correlationId: 4f1c2a9e-8b7d-4c3e-9a51-2f6d0e7b1c88
+    InternalServerError:
+      description: >-
+        Error técnico inesperado (`internal-error`). El detalle se registra en los logs del servicio
+        (correlacionable con `X-Correlation-Id`) y no se expone en la respuesta.
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/X-Correlation-Id'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: urn:smr:problem:common:internal-error
+            title: Error interno
+            status: 500
+            detail: Ocurrió un error inesperado. Intente nuevamente más tarde.
+            instance: /v1/catalog-items
+            correlationId: 4f1c2a9e-8b7d-4c3e-9a51-2f6d0e7b1c88
+    ServiceUnavailable:
+      description: >-
+        Una dependencia (otra API o un proveedor externo) no está disponible: circuito abierto, timeout o
+        bulkhead lleno (`dependency-unavailable`). Se declara solo en las operaciones que llaman a otra API o
+        proveedor; `Retry-After` se envía cuando se conoce.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/Retry-After'
+        X-Correlation-Id:
+          $ref: '#/components/headers/X-Correlation-Id'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: urn:smr:problem:common:dependency-unavailable
+            title: Servicio no disponible temporalmente
+            status: 503
+            detail: Un servicio requerido no está disponible. Intente nuevamente más tarde.
+            instance: /v1/catalog-items
+            correlationId: 4f1c2a9e-8b7d-4c3e-9a51-2f6d0e7b1c88
+    # --- Problemas de negocio (urn:smr:problem:service-template:<code>) ---
+    CatalogItemNotFound:
+      description: No existe el ítem de catálogo indicado (`catalog-item-not-found`).
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/X-Correlation-Id'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: urn:smr:problem:service-template:catalog-item-not-found
+            title: Ítem de catálogo no encontrado
+            status: 404
+            detail: No existe el ítem de catálogo con identificador 120.
+            instance: /v1/catalog-items/120
+            correlationId: 4f1c2a9e-8b7d-4c3e-9a51-2f6d0e7b1c88
+    CatalogItemIdConflict:
+      description: >-
+        El identificador asignado al nuevo ítem ya está en uso por un registro concurrente
+        (`catalog-item-id-conflict`). Puede reintentarse.
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/X-Correlation-Id'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: urn:smr:problem:service-template:catalog-item-id-conflict
+            title: Identificador de ítem de catálogo en uso
+            status: 409
+            detail: El identificador 121 asignado al ítem de catálogo ya está en uso. Intente nuevamente.
+            instance: /v1/catalog-items
+            correlationId: 4f1c2a9e-8b7d-4c3e-9a51-2f6d0e7b1c88
+    InvalidCatalogItem:
+      description: >-
+        Los datos del ítem violan una regla de negocio (`invalid-catalog-item`), o el ítem superior no existe,
+        es el mismo ítem o formaría un ciclo en la jerarquía (`invalid-parent-catalog-item`).
+      headers:
+        X-Correlation-Id:
+          $ref: '#/components/headers/X-Correlation-Id'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          examples:
+            invalidCatalogItem:
+              summary: Datos del ítem inválidos
+              value:
+                type: urn:smr:problem:service-template:invalid-catalog-item
+                title: Ítem de catálogo inválido
+                status: 422
+                detail: El ítem de catálogo no cumple las reglas de negocio.
+                instance: /v1/catalog-items
+                correlationId: 4f1c2a9e-8b7d-4c3e-9a51-2f6d0e7b1c88
+            invalidParentCatalogItem:
+              summary: Ítem superior inválido
+              value:
+                type: urn:smr:problem:service-template:invalid-parent-catalog-item
+                title: Ítem de catálogo superior inválido
+                status: 422
+                detail: No existe el ítem de catálogo superior con identificador 45.
+                instance: /v1/catalog-items
+                correlationId: 4f1c2a9e-8b7d-4c3e-9a51-2f6d0e7b1c88

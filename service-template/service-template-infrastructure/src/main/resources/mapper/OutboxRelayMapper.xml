@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+  Relay del outbox (ADR-011). Solo DML sobre outbox_events (tabla pedida al DBA). Todas las sentencias corren en la
+  transacción de OutboxRelay.relayBatch: el lote queda bloqueado hasta el commit y las otras instancias lo saltan.
+  Nunca borra registros: la retención de PUBLISHED es de ADR-014.
+-->
+<mapper namespace="com.smr.template.infrastructure.messaging.outbox.OutboxRelayMapper">
+
+    <resultMap id="pendingOutboxEvent" type="com.smr.template.infrastructure.messaging.outbox.PendingOutboxEvent">
+        <constructor>
+            <arg column="event_id" javaType="java.lang.String"/>
+            <arg column="exchange" javaType="java.lang.String"/>
+            <arg column="routing_key" javaType="java.lang.String"/>
+            <arg column="payload" javaType="java.lang.String"/>
+            <arg column="headers" javaType="java.lang.String"/>
+            <arg column="attempts" javaType="_int"/>
+            <arg column="occurred_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <!-- Usa el índice parcial ix_outbox_events_pending. -->
+    <select id="lockPendingBatch" resultMap="pendingOutboxEvent">
+        SELECT CAST(event_id AS text) AS event_id, exchange, routing_key, CAST(payload AS text) AS payload,
+               CAST(headers AS text) AS headers, attempts, occurred_at
+        FROM outbox_events
+        WHERE status = 'PENDING'
+          AND next_attempt_at &lt;= now()
+        ORDER BY occurred_at
+        LIMIT #{batchSize}
+        FOR UPDATE SKIP LOCKED
+    </select>
+
+    <update id="markPublished">
+        UPDATE outbox_events
+        SET status = 'PUBLISHED', published_at = #{publishedAt}, last_error = NULL
+        WHERE event_id = CAST(#{eventId} AS uuid)
+    </update>
+
+    <update id="reschedule">
+        UPDATE outbox_events
+        SET attempts = #{attempts}, next_attempt_at = #{nextAttemptAt}, last_error = #{lastError}
+        WHERE event_id = CAST(#{eventId} AS uuid)
+    </update>
+
+    <update id="markFailed">
+        UPDATE outbox_events
+        SET status = 'FAILED', attempts = #{attempts}, last_error = #{lastError}
+        WHERE event_id = CAST(#{eventId} AS uuid)
+    </update>
+</mapper>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+  Outbox del esquema propio (ADR-011; tabla pedida al DBA). Solo DML.
+  Las filas de auditoría (exchange smr.<api>.audit, ADR-026) llevan los valores cifrados en payload.protected.
+  Lo publica el relay (OutboxRelayMapper.xml, ADR-011).
+-->
+<mapper namespace="com.smr.template.infrastructure.persistence.OutboxEventMapper">
+
+    <insert id="insert">
+        INSERT INTO outbox_events (event_id, aggregate_type, aggregate_id, exchange, routing_key, payload, headers,
+                                   occurred_at)
+        VALUES (CAST(#{eventId} AS uuid), #{aggregateType}, #{aggregateId}, #{exchange}, #{routingKey},
+                CAST(#{payload} AS jsonb), CAST(#{headers,jdbcType=VARCHAR} AS jsonb), #{occurredAt})
+    </insert>
+</mapper>

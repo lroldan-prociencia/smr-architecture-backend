@@ -1,0 +1,17 @@
+# Perfil transitorio para entornos sin Redis (mientras Redis no esté incorporado).
+# Uso: --spring.profiles.active=dev,no-redis
+# Efecto: sin caché (cada lectura va a la BD), sin indicador de salud de Redis y readiness solo con la BD.
+# No usar en entornos donde Redis exista: la configuración base (application.yml) ya lo exige.
+spring:
+  cache:
+    type: none
+
+management:
+  health:
+    redis:
+      enabled: false
+  endpoint:
+    health:
+      group:
+        readiness:
+          include: readinessState,db

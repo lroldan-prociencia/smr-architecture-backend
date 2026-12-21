@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+  Tabla heredada lista (esquema por defecto de la conexión: currentSchema).
+  Solo DML. id_lista se obtiene de la secuencia lista_idlista_seq. Bloqueo optimista con la columna version:
+  los UPDATE reciben la versión nueva y solo afectan la fila si la almacenada es la anterior (version - 1).
+-->
+<mapper namespace="com.smr.template.infrastructure.persistence.CatalogItemMapper">
+
+    <resultMap id="catalogItemRowMap" type="com.smr.template.infrastructure.persistence.CatalogItemRow">
+        <constructor>
+            <idArg column="id_lista" javaType="java.lang.Integer"/>
+            <arg column="entidad" javaType="java.lang.String"/>
+            <arg column="cod_lista" javaType="java.lang.String"/>
+            <arg column="desc_lista" javaType="java.lang.String"/>
+            <arg column="estado_lista" javaType="java.lang.Integer"/>
+            <arg column="cod_siaf" javaType="java.lang.String"/>
+            <arg column="orden_lista" javaType="java.lang.Integer"/>
+            <arg column="tag_lista" javaType="java.lang.String"/>
+            <arg column="cod_concytec" javaType="java.lang.String"/>
+            <arg column="id_lista_sup" javaType="java.lang.Integer"/>
+            <arg column="version" javaType="java.lang.Long"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="catalogItemColumns">
+        id_lista, entidad, cod_lista, desc_lista, estado_lista, cod_siaf, orden_lista, tag_lista, cod_concytec,
+        id_lista_sup, version
+    </sql>
+
+    <sql id="searchFilter">
+        <where>
+            <if test="catalogType != null">
+                entidad = #{catalogType}
+            </if>
+            <if test="statusCode != null">
+                AND estado_lista = #{statusCode}
+            </if>
+        </where>
+    </sql>
+
+    <select id="nextId" resultType="java.lang.Long">
+        SELECT nextval('lista_idlista_seq')
+    </select>
+
+    <select id="selectById" resultMap="catalogItemRowMap">
+        SELECT <include refid="catalogItemColumns"/>
+        FROM lista
+        WHERE id_lista = #{id}
+    </select>
+
+    <select id="search" resultMap="catalogItemRowMap">
+        SELECT <include refid="catalogItemColumns"/>
+        FROM lista
+        <include refid="searchFilter"/>
+        ORDER BY entidad, orden_lista NULLS LAST, id_lista
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="java.lang.Long">
+        SELECT count(*)
+        FROM lista
+        <include refid="searchFilter"/>
+    </select>
+
+    <insert id="insert">
+        INSERT INTO lista (id_lista, entidad, cod_lista, desc_lista, estado_lista, cod_siaf, orden_lista, tag_lista,
+                           cod_concytec, id_lista_sup, version)
+        VALUES (#{id}, #{catalogType}, #{code,jdbcType=VARCHAR}, #{description,jdbcType=VARCHAR}, #{statusCode},
+                #{siafCode,jdbcType=VARCHAR}, #{sortOrder,jdbcType=INTEGER}, #{tag,jdbcType=VARCHAR},
+                #{concytecCode,jdbcType=VARCHAR}, #{parentId,jdbcType=INTEGER}, #{version})
+    </insert>
+
+    <update id="update">
+        UPDATE lista
+        SET entidad      = #{catalogType},
+            cod_lista    = #{code,jdbcType=VARCHAR},
+            desc_lista   = #{description,jdbcType=VARCHAR},
+            estado_lista = #{statusCode},
+            cod_siaf     = #{siafCode,jdbcType=VARCHAR},
+            orden_lista  = #{sortOrder,jdbcType=INTEGER},
+            tag_lista    = #{tag,jdbcType=VARCHAR},
+            cod_concytec = #{concytecCode,jdbcType=VARCHAR},
+            id_lista_sup = #{parentId,jdbcType=INTEGER},
+            version      = #{version}
+        WHERE id_lista = #{id}
+          AND version = #{version} - 1
+    </update>
+
+    <update id="updateStatus">
+        UPDATE lista
+        SET estado_lista = #{statusCode},
+            version      = #{version}
+        WHERE id_lista = #{id}
+          AND version = #{version} - 1
+    </update>
+</mapper>

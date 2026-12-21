@@ -1,0 +1,19 @@
+# Perfil SOLO para desarrollo local: valida los JWT de los dos emisores (ADR-029 §3.4) con una llave pública RSA
+# local en lugar del JWKS de M01 y de Cognito. Los tokens se emiten con tools/local-jwt/generate-local-token.sh
+# (user: forma del token de M01; application: forma del token de Cognito).
+# Uso: --spring.profiles.active=dev,no-redis,local-jwt
+# La llave privada vive fuera del repositorio (PGFC/backend-config/local-jwt/); nunca usar en otros entornos.
+# jwk-set-uri vacío: anula el de backend-config, porque cada emisor usa una sola fuente de llaves.
+smr:
+  security:
+    jwt:
+      users:
+        issuer: http://localhost:9000/platform-security
+        jwk-set-uri: ""
+        public-key-location: file:${BACKEND_CONFIG_DIR:../../backend-config}/local-jwt/public.pem
+        allowed-client-ids: smr-local-web
+      applications:
+        issuer: http://localhost:9000/cognito
+        jwk-set-uri: ""
+        public-key-location: file:${BACKEND_CONFIG_DIR:../../backend-config}/local-jwt/public.pem
+        allowed-client-ids: smr-local-client

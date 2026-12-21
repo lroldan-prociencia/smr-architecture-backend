@@ -1,0 +1,18 @@
+# Perfil de desarrollo local: habilita documentación interactiva y logs legibles.
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+management:
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  structured:
+    format:
+      console: ""
+  level:
+    com.smr.template: DEBUG

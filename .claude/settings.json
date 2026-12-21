@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Read(**/src/**)",
+      "Read(**/pom.xml)",
+      "Read(README.md)",
+      "Read(docs/**)",
+      "Read(.claude/**)",
+      "Edit(**/src/**)",
+      "Write(**/src/**)",
+      "Bash(mvn test*)",
+      "Bash(mvn compile*)",
+      "Bash(mvn verify*)",
+      "Bash(mvn -q -o -pl *)",
+      "Bash(mvn -o -pl *)",
+      "Bash(mvn -q -o -f *)",
+      "Bash(mvn -q -o test-compile)",
+      "Bash(mvn -q -o clean test)",
+      "Bash(./mvnw test*)",
+      "Bash(./mvnw compile*)",
+      "Bash(./mvnw verify*)",
+      "Bash(./mvnw -q -o -pl *)",
+      "Bash(./mvnw -o -pl *)",
+      "Bash(./mvnw -q -o -f *)",
+      "Bash(./mvnw -q -o test-compile)",
+      "Bash(./mvnw -q -o clean test)",
+      "Bash(./mvnw -v)",
+      "Bash(java -version)",
+      "Bash(git status)",
+      "Bash(git diff*)",
+      "Bash(git log*)"
+    ],
+    "ask": [
+      "Read(../backend-config/**)",
+      "Edit(../backend-config/**)",
+      "Write(../backend-config/**)",
+      "Edit(docs/**)",
+      "Write(docs/**)",
+      "Edit(README.md)",
+      "Write(README.md)",
+      "Edit(**/README.md)",
+      "Write(**/README.md)",
+      "Edit(**/pom.xml)",
+      "Write(**/pom.xml)",
+      "Edit(**/src/main/resources/openapi/*.yaml)",
+      "Write(**/src/main/resources/openapi/*.yaml)",
+      "Edit(**/src/main/resources/openapi/*.yml)",
+      "Write(**/src/main/resources/openapi/*.yml)",
+      "Edit(**/src/main/resources/application*.yml)",
+      "Write(**/src/main/resources/application*.yml)",
+      "Edit(**/src/main/resources/application*.properties)",
+      "Write(**/src/main/resources/application*.properties)",
+      "Edit(**/src/main/resources/mapper/**/*.xml)",
+      "Write(**/src/main/resources/mapper/**/*.xml)",
+      "Bash(mvn clean install*)",
+      "Bash(./mvnw clean install*)",
+      "Bash(git commit*)",
+      "Bash(git push*)",
+      "Bash(docker*)"
+    ],
+    "deny": [
+      "Read(.env*)",
+      "Read(**/*secret*)",
+      "Read(**/*credential*)",
+      "Read(**/src/main/resources/application-prod*)",
+      "Write(**/db/migration/**)",
+      "Edit(**/db/migration/**)",
+      "Write(**/*.sql)",
+      "Edit(**/*.sql)",
+      "Bash(rm -rf *)",
+      "Bash(sudo *)",
+      "Bash(ssh *)",
+      "Bash(scp *)",
+      "Bash(sftp *)",
+      "Bash(rsync *)",
+      "Bash(npm publish*)",
+      "Bash(mvn deploy*)",
+      "Bash(./mvnw deploy*)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push *--force*)",
+      "Bash(git push * -f*)",
+      "Bash(flyway *)",
+      "Bash(liquibase *)",
+      "Bash(mvn *flyway:*)",
+      "Bash(mvn *liquibase:*)",
+      "Bash(./mvnw *flyway:*)",
+      "Bash(./mvnw *liquibase:*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/validar-comandos-bash.sh"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/verificar-compilacion.sh"
+          }
+        ]
+      }
+    ]
+  }
+}

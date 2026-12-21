@@ -1,0 +1,73 @@
+HELP.md
+target/
+!.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+*.out
+*.sh
+!*/tools/**/*.sh
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+/.settings
+/*/.settings
+.springBeans
+.sts4-cache
+/.metadata
+/.recommenders
+/.sonarlint
+/.ucdetector_reports
+/RemoteSystemsTempFiles
+/Servers
+/wars
+/Documentos
+/*/.sencha
+/*/build
+/*/generatedFiles
+/*/cordova
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### VS Code ###
+.vscode/
+
+### Claude Code (la carpeta .claude/ se versiona; solo lo personal queda fuera) ###
+.claude/settings.local.json
+!.claude/hooks/*.sh
+
+### Python (caché del generador de docs/ai) ###
+__pycache__/
+*.pyc
+
+### Logs, variables de entorno y archivos temporales ###
+*.log
+.env
+~$*
+Thumbs.db
+.DS_Store
+
+### Documentos generados u ofimáticos (se regeneran o se comparten fuera de Git) ###
+*.docx
+*.doc
+*.pdf
+*.xlsx
+*.xls
+*.pptx
+*.ppt
