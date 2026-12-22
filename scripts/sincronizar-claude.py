@@ -22,6 +22,8 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import stat
+import subprocess
 import sys
 from pathlib import Path
 
@@ -202,6 +204,26 @@ def escribir(destino: Path, contenido: bytes, relativo: str, simular: bool, camb
         destino.write_bytes(contenido)
 
 
+def asegurar_ejecutable(repo: Path, destino: Path, simular: bool) -> None:
+    """Los hooks .sh deben quedar ejecutables en disco y en el índice de Git (100755).
+
+    En Windows (core.filemode=false) el permiso solo existe en el índice: si queda en 100644,
+    Claude Code no puede ejecutar el hook y el comando pasa sin validación.
+    """
+    relativo = destino.relative_to(repo).as_posix()
+    if simular or not destino.exists():
+        return
+    destino.chmod(destino.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    indice = subprocess.run(
+        ["git", "-C", str(repo), "ls-files", "-s", "--", relativo], capture_output=True, text=True, check=False
+    ).stdout.split()
+    if not indice:
+        print(f"  AVISO: {relativo} es nuevo; agrégalo con `git add --chmod=+x {relativo}`.")
+    elif indice[0] != "100755":
+        subprocess.run(["git", "-C", str(repo), "update-index", "--chmod=+x", "--", relativo], check=True)
+        print(f"  permiso      {relativo} marcado como ejecutable (100755) en el índice.")
+
+
 def sincronizar(nombre: str, conf: dict, comunes: dict[str, Path], base: Path, simular: bool) -> bool:
     repo = (base / nombre).resolve()
     print(f"\n== {nombre} ({repo})")
@@ -233,6 +255,9 @@ def sincronizar(nombre: str, conf: dict, comunes: dict[str, Path], base: Path, s
         escribir(claude / relativo, contenido, relativo, simular, cambios)
 
     print("\n".join(cambios) if cambios else "  Sin cambios.")
+    for relativo in comunes:
+        if relativo.endswith(".sh"):
+            asegurar_ejecutable(repo, claude / relativo, simular)
 
     # Archivos del repositorio que ya no vienen de smr-architecture (se avisan, no se borran)
     conocidos = set(comunes) | set(GENERADOS) | set(PROPIOS)
