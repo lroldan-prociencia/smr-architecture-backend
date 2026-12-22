@@ -7,7 +7,7 @@ import java.util.Map;
 /**
  * Mensaje {@code audit-entry.v1} (ADR-026 §3.4) tal como lo produce esta API. El contrato lo define M0
  * {@code audit-monitoring}, su único consumidor, en
- * {@code audit-monitoring/audit-monitoring-api/src/main/resources/asyncapi/audit-monitoring-audit-entries.yaml}; cada
+ * {@code smr-audit-monitoring/audit-monitoring-api/src/main/resources/asyncapi/audit-monitoring-audit-entries.yaml}; cada
  * API lo produce con su propio DTO, sin librería común. Un cambio de este record se revisa contra ese contrato.
  *
  * <p>En claro solo van ids opacos y datos de la petición. Los valores de los campos cambiados y la IP van en

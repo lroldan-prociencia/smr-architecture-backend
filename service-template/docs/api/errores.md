@@ -56,7 +56,7 @@ Cabeceras verificadas el 2026-12-08 con el perfil `local-jwt` sobre `GET /v1/cat
 | Prefijo duplicado (`Bearer Bearer eyJ…`) | `error="invalid_token", error_description="Bearer token is malformed"` | En Swagger UI pegar el token **sin** `Bearer`: la herramienta lo antepone |
 | Token incompleto o mal copiado | `error="invalid_token", error_description="… Malformed token"` | Copiar la línea completa del token (tres partes separadas por `.`) |
 | Token expirado | `error="invalid_token", error_description="… Jwt expired at <instante UTC>"` | Emitir uno nuevo; los tokens locales duran 15 minutos (`TOKEN_TTL_SECONDS`) |
-| Firma inválida | `error="invalid_token", error_description="… Signed JWT rejected: Invalid signature"` | El token fue alterado o se firmó con otra llave. Si se regeneraron las llaves en `PGFC/backend-config/local-jwt/`, reiniciar la aplicación (lee `public.pem` al arrancar) |
+| Firma inválida | `error="invalid_token", error_description="… Signed JWT rejected: Invalid signature"` | El token fue alterado o se firmó con otra llave. Si se regeneraron las llaves en `backend/backend-config/local-jwt/`, reiniciar la aplicación (lee `public.pem` al arrancar) |
 | `exp` anterior a `iat` | `error="invalid_token", error_description="… expiresAt must be after issuedAt"` | Revisar `TOKEN_TTL_SECONDS` (debe ser positivo) |
 
 Diagnóstico desde consola (Git Bash), mostrando solo el estado y la causa:

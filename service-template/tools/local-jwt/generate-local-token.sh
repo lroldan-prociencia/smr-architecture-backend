@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Emite un JWT firmado (RS256) para probar la API en local con el perfil local-jwt (ADR-029 §3.4).
-# La primera vez genera el par de llaves en PGFC/backend-config/local-jwt/ (fuera del repositorio).
+# La primera vez genera el par de llaves en backend/backend-config/local-jwt/ (fuera del repositorio).
 #
 # Uso (desde service-template/):
 #   tools/local-jwt/generate-local-token.sh                                   # usuario con rol smr-catalog-manager

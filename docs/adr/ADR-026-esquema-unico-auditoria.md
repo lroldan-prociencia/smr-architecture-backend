@@ -421,8 +421,8 @@ Acuerdo de la reunión: cada herramienta guarda lo suyo y la base no se llena de
   - ADR-024 marcado «Reemplazado en parte por ADR-026»; excepciones anotadas en ADR-010, ADR-011 y ADR-013, y en ADR-023 §3.5 el consumidor pasa a ser M0; M0 agregado al gateway en ADR-022;
   - glosario (`AuditEntry`, `AuditEntryType`, `AuditPolicy`), fila de M0 en `mapa-contextos.md` y reglas que describían ADR-024 (`infraestructura-persistencia-cache.md`, `resiliencia-seguridad-operacion.md` y `CLAUDE.md`) actualizados;
   - `service-template`: puerto `AuditTrail`, `AuditContext`, adaptador con el enmascarado (el cifrado que tenía se quita al adaptarla a ADR-030), filtro de `WRITE_REQUEST`, catálogo `smr.audit.aggregates`, relay del outbox (ADR-011) y exchange `smr.<api>.audit`, probado con RabbitMQ local;
-  - solicitud al DBA de `ssg_audit` (`audit_entries`, `audit_policies`, particiones propuestas por año y permisos) en `audit-monitoring/docs/persistencia/solicitudes-dba.md`, estado `Solicitada`;
-  - contrato `audit-entry.v1` en `audit-monitoring/audit-monitoring-api/src/main/resources/asyncapi/audit-monitoring-audit-entries.yaml` (17/12/2026), alineado con el mensaje que produce `service-template`.
+  - solicitud al DBA de `ssg_audit` (`audit_entries`, `audit_policies`, particiones propuestas por año y permisos) en `docs/persistencia/solicitudes-dba.md` del repositorio `smr-audit-monitoring`, estado `Solicitada`;
+  - contrato `audit-entry.v1` en `audit-monitoring-api/src/main/resources/asyncapi/audit-monitoring-audit-entries.yaml` del repositorio `smr-audit-monitoring` (17/12/2026), alineado con el mensaje que produce `service-template`.
 - **Pendientes:**
   - entregar a Oswaldo (DBA) la solicitud y el script referencial, como se acordó en la reunión. La granularidad de las particiones la propone el DBA con la data histórica;
   - que el DBA cree `outbox_events` en la base local de `service-template`, para probar el flujo completo;

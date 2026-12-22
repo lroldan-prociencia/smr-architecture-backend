@@ -49,7 +49,7 @@ Ejecución local (tras `mvn install -DskipTests`; con `-am`, `spring-boot:run` t
 
 ## Pendientes
 
-> **Pendiente:** La conexión local por defecto apunta a `localhost:5434` (contenedor `prociencia`) y se define fuera del repo en `PGFC/backend-config/service-template.properties`; cada entorno debe proveer sus valores.
+> **Pendiente:** La conexión local por defecto apunta a `localhost:5434` (contenedor `prociencia`) y se define fuera del repo en `backend/backend-config/service-template.properties`; cada entorno debe proveer sus valores.
 
 > **Pendiente:** Redis aún no existe en el entorno. Mientras tanto se arranca con el perfil `no-redis`; al incorporar Redis, definir `REDIS_*` por entorno, dejar de usar `no-redis` y evaluar si el perfil se elimina.
 

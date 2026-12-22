@@ -2,7 +2,7 @@
 # local en lugar del JWKS de M01 y de Cognito. Los tokens se emiten con tools/local-jwt/generate-local-token.sh
 # (user: forma del token de M01; application: forma del token de Cognito).
 # Uso: --spring.profiles.active=dev,no-redis,local-jwt
-# La llave privada vive fuera del repositorio (PGFC/backend-config/local-jwt/); nunca usar en otros entornos.
+# La llave privada vive fuera del repositorio (backend/backend-config/local-jwt/); nunca usar en otros entornos.
 # jwk-set-uri vacío: anula el de backend-config, porque cada emisor usa una sola fuente de llaves.
 smr:
   security:

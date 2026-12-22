@@ -24,7 +24,7 @@ paths:
 
 ## 4. Configuración Segura y Conexión PostgreSQL (Externalizada en `backend-config/`)
 
-- **Ubicación:** La carpeta `backend-config/` es hermana del repositorio (`PGFC/backend-config/`). `application.yml` la importa con `spring.config.import: optional:file:${BACKEND_CONFIG_DIR:../../backend-config}/<servicio>.properties`, ruta relativa a la carpeta del microservicio (`service-template/`). En contenedores o CI define `BACKEND_CONFIG_DIR` con ruta absoluta.
+- **Ubicación:** La carpeta `backend-config/` (fuera de Git) es hermana de los repositorios, en `backend/backend-config/`. `application.yml` la importa con `spring.config.import: optional:file:${BACKEND_CONFIG_DIR:../backend-config}/<servicio>.properties`, ruta relativa a la raíz del repositorio del microservicio. Al crear un servicio desde `service-template` (que vive dentro de `smr-architecture` y por eso usa `../../backend-config`), cambia ese valor por defecto a `../backend-config` en los `application*.yml` y en `tools/local-jwt/generate-local-token.sh` (`$SCRIPT_DIR/../../../backend-config`). En contenedores o CI define `BACKEND_CONFIG_DIR` con ruta absoluta.
 - **Estándar `.properties` externo con fallback de entorno:** Las conexiones y secretos usan propiedades estándar de Spring Boot con respaldo de variables de entorno y `currentSchema` explícito para PostgreSQL:
   ```properties
   spring.datasource.url=${DB_URL:jdbc:postgresql://localhost:5432/postgres?currentSchema=<schema>}

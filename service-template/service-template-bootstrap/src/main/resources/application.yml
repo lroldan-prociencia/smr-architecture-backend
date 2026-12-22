@@ -1,6 +1,6 @@
 # Configuración base del microservicio. Las conexiones y secretos (BD, Redis, OAuth2) se definen
-# fuera del repositorio en PGFC/backend-config/service-template.properties (carpeta hermana del repo); los de
-# RabbitMQ, en PGFC/backend-config/rabbitmq-local.properties (spring.rabbitmq.*, vhost smr).
+# fuera del repositorio en backend/backend-config/service-template.properties (carpeta hermana del repo); los de
+# RabbitMQ, en backend/backend-config/rabbitmq-local.properties (spring.rabbitmq.*, vhost smr).
 # La ruta por defecto es relativa a la carpeta del microservicio (service-template/); en contenedores
 # o CI define BACKEND_CONFIG_DIR con ruta absoluta.
 spring:
