@@ -43,4 +43,3 @@ Entrega un reporte estructurado en español con:
 - **Hallazgos clasificados por severidad** (**Crítico**, **Advertencia**, **Mejora**) con archivo y línea.
 - **Checklist de cumplimiento** (ArchUnit, Tests unitarios/contrato, Cero DDL, Cero PII en logs, Documentación).
 - **Documentación (Advertencia, no bloqueante):** si el diff cambia código de `*-domain`, `*-application`, `*-api`, `openapi/*.yaml` o `mapper/*.xml` y no toca `<servicio>/docs/` (incluido `CHANGELOG.md` bajo `[Unreleased]`), recomienda ejecutar `/documentar <servicio>`.
-- **Guía de IA (Advertencia, no bloqueante):** si el diff cambia `service-template/README.md`, o algún archivo de `.claude/` (incluido `.claude/CLAUDE.md`) es más reciente que `docs/ia-backend.docx`, y no se regenera `docs/ia-backend.docx`, recomienda ejecutar `/actualizar-guia-ia`.

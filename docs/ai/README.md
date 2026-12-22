@@ -41,4 +41,4 @@ Este documento describe la arquitectura de asistencia con IA configurada en este
   - Al incorporar una nueva dependencia o patrón transversal en `pom.xml`.
   - Cuando `@auditor-archunit` o una revisión de PR detecte un antipatrón recurrente (convertirlo en regla en `.claude/rules/` o prueba en `HexagonalArchitectureTest`).
   - Al actualizar versiones mayores de Java, Spring Boot o esquemas de contrato OpenAPI.
-- **Tras cada cambio en `.claude/` (incluido `.claude/CLAUDE.md`):** ejecuta `/actualizar-guia-ia` (o `python docs/ai/generar-ia-backend.py` desde la raíz) para regenerar `docs/ia-backend.docx`. Al abrirlo en Word, acepta actualizar los campos para recalcular el índice.
+- **Solo a pedido:** `docs/ia-backend.docx` no se regenera tras cada cambio en `.claude/`. Cuando se necesite la guía actualizada, ejecuta `/actualizar-guia-ia` (o `python docs/ai/generar-ia-backend.py` desde la raíz). Al abrirlo en Word, acepta actualizar los campos para recalcular el índice.

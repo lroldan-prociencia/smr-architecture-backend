@@ -74,7 +74,7 @@ Para cambiar una regla, un agente o un ADR:
 
 Qué ADR, secciones del glosario y contextos recibe cada servicio se define en [scripts/sincronizar-claude.json](scripts/sincronizar-claude.json). Si un elemento configurado ya no existe aquí, el script avisa y no cambia ese repositorio.
 
-Después de cambiar `.claude/`, regenera la guía de IA con `/actualizar-guia-ia`.
+La guía de IA (`docs/ia-backend.docx`) se regenera solo a pedido, con `/actualizar-guia-ia`; no hace falta hacerlo tras cada cambio de `.claude/`.
 
 ## Crear un microservicio nuevo
 

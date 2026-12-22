@@ -1,6 +1,6 @@
 ---
 name: actualizar-guia-ia
-description: Regenera docs/ia-backend.docx (documentación de .claude/CLAUDE.md, service-template/README.md y toda la carpeta .claude/) con docs/ai/generar-ia-backend.py, revisando antes que los textos explicativos del generador sigan vigentes. Úsalo tras modificar CLAUDE.md, reglas, subagentes, skills, hooks o settings.json.
+description: Regenera docs/ia-backend.docx (documentación de .claude/CLAUDE.md, service-template/README.md y toda la carpeta .claude/) con docs/ai/generar-ia-backend.py, revisando antes que los textos explicativos del generador sigan vigentes. Úsalo solo cuando el usuario lo pida de forma explícita; no lo ejecutes ni lo sugieras por cada cambio de CLAUDE.md, reglas, subagentes, skills, hooks o settings.json.
 ---
 
 # Actualización de la Guía de IA (`docs/ia-backend.docx`)

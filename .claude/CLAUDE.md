@@ -121,4 +121,4 @@ Requisitos: JDK 25. Cada microservicio trae su **Maven Wrapper** (`mvnw`, `mvnw.
 - `/crear-adr`: Documenta una nueva Decisión de Arquitectura en `docs/adr/` y actualiza `.claude/rules/adr-resumen.md`.
 - `/escribir-pruebas`: Genera pruebas estandarizadas (JUnit 6 + AssertJ + Mockito / `@WebMvcTest` / ArchUnit) verificando una única regla por test.
 - `/documentar [servicio] [completo | release <version>]`: Genera o actualiza `<servicio>/docs/` vía `@documentador-backend` (incremental por defecto desde `documentedCommit`).
-- `/actualizar-guia-ia`: Regenera `docs/ia-backend.docx` (documentación de `CLAUDE.md` y de todo `.claude/`) con `docs/ai/generar-ia-backend.py` tras cambiar la configuración de Claude Code. El `.docx` no se edita a mano.
+- `/actualizar-guia-ia`: Regenera `docs/ia-backend.docx` (documentación de `CLAUDE.md` y de todo `.claude/`) con `docs/ai/generar-ia-backend.py`. **Solo a pedido:** no se ejecuta ni se recomienda por cada cambio de la configuración de Claude Code, sino cuando alguien lo pide. El `.docx` no se edita a mano.
