@@ -26,6 +26,11 @@ Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [SemVer](h
 
 ### Changed
 
+- Auditoría opt-out (ADR-026 §3.6, ajuste del 22/12/2026): todo agregado de negocio que la API escribe se audita y M0 decide qué guarda con `audit_policies`:
+  - infraestructura: anotación `@AuditExempt` (`infrastructure/audit/`), con causa cerrada (`SYNCHRONIZED_COPY`, `READ_MODEL`, `TECHNICAL_DATA`) y explicación, como única forma de que un adaptador de un puerto `*Repository` no audite;
+  - regla ArchUnit `shouldAuditEveryAggregateRepositoryAdapter`: todo adaptador de infraestructura que implementa un `*Repository` de `domain.port` usa `AuditTrail` o lleva `@AuditExempt`; `AuditCoverageRuleTest` prueba la regla con adaptadores de muestra;
+  - `smr.audit.aggregates` lleva todo agregado auditado (todos salvo los exentos); los comentarios de `AuditProperties` y `application.yml` lo dicen.
+
 - ⚠ Auditoría con el formato del DBA (`audit-entry.v1` 2.0.0, ADR-026 y ADR-030 §5 punto 13), 2026-12-22:
   - la entrada es una fila de `audit_outbox` (`AuditOutboxRow`, `AuditOutboxMapper`), no un mensaje en `outbox_events`; la arma `AuditOutboxRowFactory` (antes `AuditMessageFactory`) y la guardan `AuditOutboxTrail` y `AuditOutboxFailedWriteAudit` (antes `OutboxAuditTrail` y `OutboxFailedWriteAudit`);
   - sin cifrado: `changes` y `client_ip` en claro; las columnas `*_enc` y los campos sensibles como `"changed"`, las cuentas con los últimos 4 dígitos, sin secretos ni `*_hash` (salvo `hash-fields`); los campos se registran con el nombre de la columna (`snake_case`);

@@ -75,9 +75,10 @@ smr:
     source-api: M01
     exchange: smr.${spring.application.name}.audit
     routing-key: audit-entry.v1
-    # Catálogo de agregados auditables (ADR-026 §3.6), con los nombres de columna (snake_case). Qué es obligatorio y
-    # qué opcional lo decide M0 con audit_policies; la API envía todo su catálogo. Las columnas *_enc se registran
-    # como "changed"; las *_hash, solo si están en hash-fields.
+    # Catálogo de agregados auditables (ADR-026 §3.6), con los nombres de columna (snake_case). Regla opt-out: todo
+    # agregado de negocio que la API escribe se audita y va aquí, salvo los adaptadores con @AuditExempt (ArchUnit lo
+    # verifica). Qué es obligatorio, qué opcional y qué se guarda lo decide M0 con audit_policies. Las columnas *_enc
+    # se registran como "changed"; las *_hash, solo si están en hash-fields.
     aggregates:
       CatalogItem:
         secret-fields: []

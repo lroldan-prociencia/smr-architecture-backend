@@ -5,6 +5,7 @@
 - **Ajustado el 21/12/2026 (ADR-030 §5, punto 3):** se adopta el diseño del DBA: los hechos de sesión de M01 son un tercer tipo de entrada, `SESSION`, en `audit_entries` (por `audit_outbox` y cola, como los demás; obligatorio; consulta en `v_login_log` y en la ventana de M0). Solo quedan en el logger `AUDIT` las renovaciones y los intentos con cuentas inexistentes. Ajusta §3.3, §3.7 y §3.8.
 - **Ajustado el 21/12/2026 (ADR-029 §3.7):** los campos técnicos que cambia el ingreso no generan `DATA_CHANGE`, porque ya quedan como `SESSION` (§3.5.1).
 - **Ajustado el 22/12/2026 (base v1.1.0, ADR-030 §5 punto 13):** el mensaje `audit-entry.v1` (2.0.0) es la fila de `audit_outbox` en JSON, con los nombres de sus columnas, y M0 la inserta con `ssg_audit.pr_register_entry` (§3.4, §3.5.3). El mensaje ya no dice si el agregado es obligatorio: M0 lo decide con `audit_policies`, y guarda los agregados que no están registrados como «sin clasificar» (§3.6). Las particiones son mensuales; M0 dispara su creación y el sellado con los procedimientos del DBA (§3.2, §3.3).
+- **Ajustado el 22/12/2026 (regla opt-out, decidido por Luis Roldan):** cada API audita **por defecto todos sus agregados de negocio** que escribe, y no solo los que su equipo decida declarar. Así la UTI controla desde M0 qué se guarda, también al auditar algo nuevo (por ejemplo, los comprobantes por hito o el avance técnico por meta de M03), sin pedir un cambio en la API. Solo se excluye un adaptador con `@AuditExempt` y una causa cerrada (copia sincronizada, modelo de lectura o datos técnicos), y ArchUnit lo verifica. La carga medida en la auditoría por triggers de SmartSIG es baja (§3.6). Ajusta §3.5.1, §3.6 y §4.
 - **Fecha:** 2026-12-16
 - **Contexto / Módulo afectado:**
   - nuevo módulo **M0 `audit-monitoring`**: único dueño del esquema `ssg_audit` y de sus credenciales. Recibe la auditoría por cola, administra lo auditado y expone la ventana de monitoreo;
@@ -273,7 +274,13 @@ Los permisos de RabbitMQ (configurar, escribir y leer por expresión regular en 
   - aplica los valores protegidos (§3.4) y guarda la entrada en **`audit_outbox` del esquema de la propia API** (ADR-030; antes `outbox_events`);
   - si la transacción se revierte, no queda entrada.
 - **Publicación:** el relay del outbox (ADR-011) publica en el exchange `direct` **`smr.<api>.audit`** con publisher confirms y con `mandatory`: un mensaje de auditoría sin ruta es un error de configuración (falta la cola de M0).
-- **Qué se audita:** los agregados de ADR-024 §3.7, con sus mismas reglas (los borradores que se autoguardan se auditan desde el envío), todos los del catálogo de la API, obligatorios y opcionales: el filtro de los opcionales lo hace M0 (§3.6).
+- **Qué se audita (regla opt-out, ajustada el 22/12/2026):** **todos los agregados de negocio que la API escribe**, obligatorios y opcionales; el filtro lo hace M0 (§3.6). Se mantienen las reglas de ADR-024 §3.7 dentro de cada agregado (los borradores que se autoguardan se auditan desde el envío) y los campos técnicos excluidos de este apartado.
+  - Todo adaptador de persistencia de un puerto `*Repository` del dominio llama a `AuditTrail`, salvo que lleve `@AuditExempt` (`*-infrastructure/audit/`) con una de estas causas y su explicación:
+    - `SYNCHRONIZED_COPY`: copia sincronizada de otro sistema o de otra API (metas de SIAF, catálogos de M01); la audita su dueño;
+    - `READ_MODEL`: modelo de lectura o proyección que se reconstruye desde la fuente;
+    - `TECHNICAL_DATA`: datos sin significado de negocio (estado interno de procesos, coordinación).
+  - El volumen nunca es causa de exención: un agregado de negocio con mucho movimiento se envía igual, y la UTI lo quita en M0 si es opcional.
+  - La regla ArchUnit `shouldAuditEveryAggregateRepositoryAdapter` de `service-template` rechaza el adaptador que no cumple. Las tablas técnicas de la plantilla (`outbox_events`, `audit_outbox`, `inbox_events`, `idempotency_keys`, `shedlock`) no tienen puerto `*Repository` y quedan fuera sin anotación.
 - **Prohibido:** triggers, interceptores genéricos de MyBatis, la fila completa y el cuerpo de la petición.
 
 #### 3.5.2 Peticiones de escritura (`WRITE_REQUEST`)
@@ -301,10 +308,10 @@ Los permisos de RabbitMQ (configurar, escribir y leer por expresión regular en 
 
 Reemplaza la pantalla de SmartSIG que generaba funciones y triggers (§1.1). Se activa por configuración y por datos, nunca con DDL:
 
-- **Catálogo de agregados auditables por API:** cada API declara en `@ConfigurationProperties` validadas (`smr.audit.aggregates`) los agregados que sabe auditar, y por cada uno los campos protegidos (§3.4) y si es **obligatorio**.
+- **Catálogo de agregados auditables por API:** cada API declara en `@ConfigurationProperties` validadas (`smr.audit.aggregates`) **todos sus agregados de negocio** (regla opt-out, §3.5.1), y por cada uno los campos protegidos (§3.4). Desde el 22/12/2026 la API no declara si un agregado es obligatorio: lo decide M0 (ver abajo).
   - **Obligatorios (no se pueden quitar):** los que tienen datos personales, roles y permisos, cuentas bancarias y operaciones con dinero (art. 46.3; ADR-024 §3.7). Las 37 tablas matriculadas en SmartSIG (§1.1) son el punto de partida.
   - **Opcionales:** los demás (por ejemplo, catálogos o configuración de formularios).
-  - **Cuándo se define la lista de cada módulo:** no se confirma antes con PROCIENCIA. Como en SmartSIG, donde se matriculaban las tablas que se quería auditar, se registra cuando el módulo ya está operativo, al iniciar sus pruebas: el equipo declara el catálogo de la API (obligatorios y opcionales) partiendo de §1.1 y de ADR-024 §3.7, y los opcionales se activan desde la pantalla de M0.
+  - **Cuándo se define qué es obligatorio en cada módulo:** no se confirma antes con PROCIENCIA. Se registra en la configuración de M0 cuando el módulo ya está operativo, al iniciar sus pruebas, partiendo de §1.1 y de ADR-024 §3.7. La API no espera esa definición: envía todos sus agregados desde el primer día, y la UTI decide desde la pantalla de M0 qué opcionales siguen activos.
   - **Datos sensibles:** se auditan como cualquier otro campo del agregado, con el valor ofuscado (§3.4); no se excluyen de la auditoría. Qué campos son sensibles (discapacidad, salud, ingresos; art. 47.3, incluidos los de los formularios de cada convocatoria en M02) se marca en el catálogo de la API al iniciar las pruebas del módulo, sin confirmación previa de PROCIENCIA.
 - **Política activa (`audit_policies`, en `ssg_audit`):** M0 guarda qué agregados opcionales están activos por API. La pantalla de «matricular» y «quitar» es suya (`PUT /v1/audit-policies/{api}/{aggregateType}`, rol `smr-auditor`), y cada cambio de la política queda en la propia auditoría (ver abajo).
 - **La política se aplica en M0 (ajuste 4, §1.3), no en cada API:**
@@ -314,7 +321,15 @@ Reemplaza la pantalla de SmartSIG que generaba funciones y triggers (§1.1). Se 
   - M0 lee la política de su propia tabla con una caché en memoria de vida corta (por ejemplo 30 s, en `@ConfigurationProperties`): un cambio se aplica en todas sus instancias dentro de ese plazo;
   - **agregados sin clasificar (decidido el 22/12/2026):** la primera vez que llega un agregado que no está en `audit_policies`, M0 **guarda la entrada** (es mejor auditar de más) y lo registra como opcional activo (`is_mandatory` = `false`, `is_enabled` = `true`, `INSERT … ON CONFLICT DO NOTHING`). Queda «sin clasificar» mientras nadie lo revise: `NOT is_mandatory AND updated_at IS NULL` (el trigger del DBA llena `updated_at` en cada cambio). La pantalla los muestra aparte para que la UTI decida si siguen activos. Así el catálogo se arma solo, sin coordinar despliegues;
   - sin evento `audit-policy.changed.v1`, sin consumidores en cada API y sin llamada a M0 al arrancar: M0 no publica nada, y las APIs no dependen de M0 para auditar.
-- **Costo:** los opcionales inactivos viajan igual por el outbox y la cola hasta M0. Por eso el catálogo de cada API declara como opcionales solo agregados de poco movimiento (catálogos y configuración); los de mucho movimiento, como el autoguardado del formulario de postulación, no se declaran.
+- **Costo (revisado el 22/12/2026 con la regla opt-out):** los opcionales inactivos viajan igual por el outbox y la cola hasta M0, que los descarta sin escribir. Se midió el techo en la base local de SmartSIG (`public.tbl_audit_iud`, triggers que guardan una fila por cada fila cambiada):
+
+  | Año | Filas | Tablas con trigger |
+  | :-- | --: | --: |
+  | 2024 (desde abril) | 1,1 millones | 107 |
+  | 2025 | 8,6 millones | 145 |
+  | 2026 (al 22/12) | 26,7 millones | 177 |
+
+  Con 2026 como techo son unos 75 000 mensajes al día: menos de 1 por segundo en promedio y, con picos estimados de 20 a 50 veces el promedio, de 20 a 50 por segundo, muy por debajo de lo que soporta una cola quorum. En cada API es una inserción más en `audit_outbox` por cambio, que se limpia a los 7 días (ADR-014). SMR enviará menos que ese techo: una entrada por cambio de agregado (no por fila), solo los campos cambiados y sin tablas técnicas ni copias sincronizadas. Por eso el volumen no justifica no auditar un agregado de negocio. El autoguardado de borradores sigue sin auditarse hasta el envío (ADR-024 §3.7).
 - La pantalla muestra, por API, el catálogo de agregados auditables con su estado, como la lista de tablas matriculadas de SmartSIG. Como M0 es dueño de `audit_policies`, cada cambio de la política lo inserta él mismo como `DATA_CHANGE` en `audit_entries`, en la misma transacción.
 
 ### 3.7 Lo que queda fuera de la base de auditoría
@@ -416,7 +431,8 @@ Acuerdo de la reunión: cada herramienta guarda lo suyo y la base no se llena de
   - **Outbox de cada API:** recibe una fila más por cada cambio auditado y por cada escritura que falla; la limpieza de ADR-014 (7 días para `PUBLISHED`) la mantiene acotada.
   - **`WRITE_REQUEST` puede perderse** si la instancia cae antes de guardarla.
   - **Escrituras exitosas fuera de la base:** las de agregados no auditados solo quedan en el logger `AUDIT` de CloudWatch; la ventana de M0 no las muestra.
-  - **Opcionales inactivos viajan igual** hasta M0 (§3.6); se acota declarando como opcionales solo agregados de poco movimiento.
+  - **Opcionales inactivos viajan igual** hasta M0 (§3.6). Con la regla opt-out viajan todos los agregados de negocio; la carga medida (unos 75 000 mensajes al día como techo) es baja, y M0 descarta los inactivos sin escribir.
+  - **Regla opt-out (22/12/2026):** un adaptador nuevo que olvide auditar falla en ArchUnit; la exención exige `@AuditExempt` con causa, visible en la revisión del PR. Los agregados «sin clasificar» aumentan al principio, y la UTI tiene que revisarlos en la pantalla de M0.
   - **Puertos de repositorio con dos estados:** en los agregados auditados, `update` recibe el anterior y el nuevo; el servicio debe pasar el que cargó, no uno reconstruido.
   - **DLQ de auditoría:** un mensaje ahí es una entrada que falta; requiere atención por su alarma y reproceso.
   - **Contrato compartido:** `audit-entry.v1` solo admite cambios compatibles; uno incompatible publica `v2` en paralelo (ADR-013).
@@ -432,6 +448,7 @@ Acuerdo de la reunión: cada herramienta guarda lo suyo y la base no se llena de
   - solicitud al DBA de `ssg_audit` (`audit_entries`, `audit_policies`, particiones propuestas por año y permisos) en `docs/persistencia/solicitudes-dba.md` del repositorio `smr-audit-monitoring`, estado `Solicitada`;
   - contrato `audit-entry.v1` en `audit-monitoring-api/src/main/resources/asyncapi/audit-monitoring-audit-entries.yaml` del repositorio `smr-audit-monitoring` (17/12/2026), alineado con el mensaje que produce `service-template`.
 - **Hecho (22/12/2026):** el DBA creó `ssg_audit` en la base `prociencia` v1.1.0 (particiones mensuales, sellos y `pr_register_entry`); la solicitud del 16/12/2026 quedó reemplazada por la base y el contrato pasó a `audit-entry.v1` 2.0.0 con el formato del DBA (ADR-030 §5, punto 13).
+- **Hecho (22/12/2026, regla opt-out):** §3.5.1, §3.6 y §4 ajustados; en `service-template`, la anotación `@AuditExempt`, la regla ArchUnit `shouldAuditEveryAggregateRepositoryAdapter` con su prueba (`AuditCoverageRuleTest`) y los comentarios de `smr.audit.aggregates`; regla `infraestructura-persistencia-cache.md` y fila de ADR-026 en `adr-resumen.md` actualizadas. Las APIs ya creadas (M01) copian la anotación y la regla al sincronizar con la plantilla.
 - **Pendientes:**
   - con el DBA, solo texto y restricciones: corregir los comentarios de `audit_policies` (punto 11), `audit_outbox.changes` y `fn_seal` (punto 13), y aceptar `M11` en el `CHECK` de `source_api` (punto 1);
   - en `service-template` (el formato del DBA y el relay sobre `audit_outbox` ya están, 22/12/2026):

@@ -4,10 +4,17 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.smr.template.domain.exception.DomainException;
+import com.smr.template.domain.port.AuditTrail;
+import com.smr.template.infrastructure.audit.AuditExempt;
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
+import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.lang.ConditionEvents;
+import com.tngtech.archunit.lang.SimpleConditionEvent;
 
 /**
  * Verifica las fronteras de la arquitectura hexagonal definidas en {@code .claude/rules/}.
@@ -127,6 +134,46 @@ class HexagonalArchitectureTest {
             .that().resideInAnyPackage(DOMAIN, APPLICATION)
             .should().dependOnClassesThat().resideInAPackage("com.smr.template.infrastructure.audit..")
             .allowEmptyShould(true);
+
+    /* Declaradas antes de la regla opt-out, que las usa al inicializarse. */
+    private static final DescribedPredicate<JavaClass> IMPLEMENT_AGGREGATE_REPOSITORY_PORT =
+            new DescribedPredicate<>("implement a domain *Repository port") {
+                @Override
+                public boolean test(JavaClass javaClass) {
+                    return javaClass.getAllRawInterfaces().stream()
+                            .anyMatch(port -> port.getPackageName().contains(".domain.port")
+                                    && port.getSimpleName().endsWith("Repository"));
+                }
+            };
+
+    private static final ArchCondition<JavaClass> DEPEND_ON_AUDIT_TRAIL =
+            new ArchCondition<>("use AuditTrail or be annotated with @AuditExempt") {
+                @Override
+                public void check(JavaClass adapter, ConditionEvents events) {
+                    boolean usesAuditTrail = adapter.getDirectDependenciesFromSelf().stream()
+                            .anyMatch(dependency -> dependency.getTargetClass().isAssignableTo(AuditTrail.class));
+                    events.add(new SimpleConditionEvent(adapter, usesAuditTrail,
+                            "%s no usa AuditTrail ni lleva @AuditExempt (ADR-026 §3.6)".formatted(adapter.getName())));
+                }
+            };
+
+    /**
+     * Regla opt-out de ADR-026 §3.6 (22/12/2026): todo adaptador de un puerto {@code *Repository} del dominio audita
+     * sus cambios con {@link AuditTrail}, salvo que lleve {@link AuditExempt} con una causa admitida. Qué se guarda lo
+     * decide M0 con {@code audit_policies}, no la API.
+     */
+    @ArchTest
+    static final ArchRule shouldAuditEveryAggregateRepositoryAdapter = auditEveryAggregateRepositoryAdapter(INFRASTRUCTURE);
+
+    /** Regla de auditoría opt-out sobre los adaptadores del paquete dado (también la usa su prueba con adaptadores de muestra). */
+    static ArchRule auditEveryAggregateRepositoryAdapter(String infrastructurePackage) {
+        return classes()
+                .that().resideInAPackage(infrastructurePackage)
+                .and(IMPLEMENT_AGGREGATE_REPOSITORY_PORT)
+                .and().areNotAnnotatedWith(AuditExempt.class)
+                .should(DEPEND_ON_AUDIT_TRAIL)
+                .allowEmptyShould(true);
+    }
 
     /** Sin tipos AMQP en el dominio, la aplicación ni la capa REST: la mensajería es un adaptador (ADR-010). */
     @ArchTest

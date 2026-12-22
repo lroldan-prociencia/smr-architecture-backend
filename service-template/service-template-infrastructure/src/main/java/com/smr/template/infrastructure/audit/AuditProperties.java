@@ -13,8 +13,10 @@ import org.springframework.validation.annotation.Validated;
 /**
  * Configuración de la auditoría hacia M0 (ADR-026). Sin valores válidos la aplicación no arranca.
  *
- * <p>La API no decide qué se audita ni si un agregado es obligatorio: envía todo su catálogo y M0 lo decide con
- * {@code ssg_audit.audit_policies} (ADR-026 §3.6).
+ * <p>La API no decide qué se guarda ni si un agregado es obligatorio: audita por defecto todos sus agregados de negocio
+ * (regla opt-out, ADR-026 §3.6, 22/12/2026) y M0 lo decide con {@code ssg_audit.audit_policies}. Por eso el catálogo
+ * lleva todo agregado cuyo adaptador use {@code AuditTrail}, es decir, todos salvo los marcados con
+ * {@link AuditExempt}; aquí solo se declara cómo se protege cada campo.
  *
  * @param sourceApi código de la API dueña del esquema ({@code M01} … {@code M11}); la base solo acepta el suyo en
  *     {@code audit_outbox.source_api}
