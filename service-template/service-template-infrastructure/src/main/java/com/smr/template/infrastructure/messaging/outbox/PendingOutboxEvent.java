@@ -3,7 +3,7 @@ package com.smr.template.infrastructure.messaging.outbox;
 import java.time.OffsetDateTime;
 
 /**
- * Registro {@code PENDING} de {@code outbox_events} tomado por el relay.
+ * Registro {@code PENDING} o {@code FAILED} de {@code outbox_events} o {@code audit_outbox} tomado por el relay.
  *
  * @param eventId id del mensaje; se publica como {@code message_id}
  * @param exchange exchange de destino

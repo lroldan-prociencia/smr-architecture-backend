@@ -26,10 +26,20 @@ Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [SemVer](h
 
 ### Changed
 
+- ⚠ Auditoría con el formato del DBA (`audit-entry.v1` 2.0.0, ADR-026 y ADR-030 §5 punto 13), 2026-12-22:
+  - la entrada es una fila de `audit_outbox` (`AuditOutboxRow`, `AuditOutboxMapper`), no un mensaje en `outbox_events`; la arma `AuditOutboxRowFactory` (antes `AuditMessageFactory`) y la guardan `AuditOutboxTrail` y `AuditOutboxFailedWriteAudit` (antes `OutboxAuditTrail` y `OutboxFailedWriteAudit`);
+  - sin cifrado: `changes` y `client_ip` en claro; las columnas `*_enc` y los campos sensibles como `"changed"`, las cuentas con los últimos 4 dígitos, sin secretos ni `*_hash` (salvo `hash-fields`); los campos se registran con el nombre de la columna (`snake_case`);
+  - `result_code` (`AuditResultCode`: `OK`, `FAILED`, `DENIED`, `ERROR`), `error_code` desde el tipo del problema, `version_from`/`version_to`, y tipo de actor, `operation_id`, `client_id`, `on_behalf_of` y `problem_type` en `details`;
+  - `AuditContext.requestPath` pasa a `route`, con la ruta con plantilla que da `OperationIdResolver`; una escritura fallida que no corresponde a ninguna operación va solo al logger `AUDIT`;
+  - `AuditEntry` lleva `aggregatePublicId`, `versionFrom` y `versionTo`;
+  - `smr.audit`: nuevo `source-api` (`M01` … `M11`); se quitan `producer`, `public-key-location`, `key-version`, `audit-class` y `default-active` (M0 decide con `audit_policies`);
+  - el relay atiende `outbox_events` y `audit_outbox` (`OutboxRelaySource`, un `OutboxRelay` por tabla) con los estados del DBA: `FAILED` se reintenta y `DEAD` es el final (`markDead`, antes `markFailed`). En `audit_outbox` publica la fila en JSON sin sus columnas de control;
+  - las escrituras de `CatalogItem` requieren `audit_outbox` en la base local: hasta que el DBA la cree, responden `500`.
+
 - ⚠ Puerto `CatalogItemRepository`: `update` y `updateStatus` reciben el estado anterior y el nuevo (ADR-026 §3.5.1). Las escrituras de `CatalogItem` requieren `outbox_events`: hasta que el DBA la cree en la base local, registrar, actualizar o desactivar responde `500`. No cambia el contrato REST.
 - ⚠ `server.servlet.context-path: /${spring.application.name}`: la ruta llega completa desde el gateway (ADR-022 §3.1). Todas las rutas, incluidas las sondas de Actuator y Swagger UI, quedan bajo `/service-template`; `servers` del contrato declara el mismo prefijo.
 - `server.forward-headers-strategy: framework`: la IP de origen sale de `X-Forwarded-For` del gateway (ADR-022).
-- La configuración requiere la clave pública de M0 en `backend-config/audit-monitoring/audit-public.pem`; sin ella la aplicación no arranca.
+- La configuración requería la clave pública de M0 en `backend-config/audit-monitoring/audit-public.pem` (ya no desde el 2026-12-22).
 
 - El 401 de la cadena de seguridad (token ausente o inválido) responde `ProblemDetail` (`application/problem+json`) en lugar de cuerpo vacío, mediante `ProblemDetailAuthenticationEntryPoint`; se conserva la cabecera `WWW-Authenticate`.
 - `SecurityConfig` usa `@EnableMethodSecurity(proxyTargetClass = true)` porque los controladores implementan interfaces generadas.
@@ -39,6 +49,8 @@ Formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [SemVer](h
 ### Deprecated
 
 ### Removed
+
+- `AuditPayloadCipher`, `AuditMessage` y `AuditClass`: el mensaje de auditoría ya no se cifra con la clave pública de M0 ni declara si el agregado es obligatorio (2026-12-22).
 
 ### Fixed
 

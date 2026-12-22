@@ -10,6 +10,7 @@ import com.smr.template.application.audit.AuditContext;
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -21,6 +22,11 @@ class AuditContextFilterTest {
 
     private final OperationIdResolver operationIdResolver = mock(OperationIdResolver.class);
     private final AuditContextFilter filter = new AuditContextFilter(operationIdResolver);
+
+    @BeforeEach
+    void resolveNoOperationByDefault() {
+        given(operationIdResolver.resolve(any())).willReturn(OperationIdResolver.ResolvedOperation.NONE);
+    }
 
     @AfterEach
     void clearSecurityContext() {
@@ -56,12 +62,13 @@ class AuditContextFilterTest {
     }
 
     @Test
-    void shouldRecordPathWithoutQueryString() throws Exception {
+    void shouldRecordRouteTemplateInsteadOfPathWithValues() throws Exception {
         authenticate("user-sub", "web-client");
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/v1/catalog-items");
-        request.setQueryString("catalogType=MONEDA");
+        given(operationIdResolver.resolve(any())).willReturn(
+                new OperationIdResolver.ResolvedOperation("updateCatalogItem", "/v1/catalog-items/{catalogItemId}"));
 
-        assertThat(contextSeenByController(request).requestPath()).isEqualTo("/v1/catalog-items");
+        assertThat(contextSeenByController(new MockHttpServletRequest("PUT", "/v1/catalog-items/15")).route())
+                .isEqualTo("/v1/catalog-items/{catalogItemId}");
     }
 
     @Test
@@ -76,7 +83,8 @@ class AuditContextFilterTest {
     @Test
     void shouldRecordOperationIdOfContract() throws Exception {
         authenticate("user-sub", "web-client");
-        given(operationIdResolver.resolve(any())).willReturn("createCatalogItem");
+        given(operationIdResolver.resolve(any())).willReturn(
+                new OperationIdResolver.ResolvedOperation("createCatalogItem", "/v1/catalog-items"));
 
         assertThat(contextSeenByController(new MockHttpServletRequest("POST", "/v1/catalog-items")).operationId())
                 .isEqualTo("createCatalogItem");

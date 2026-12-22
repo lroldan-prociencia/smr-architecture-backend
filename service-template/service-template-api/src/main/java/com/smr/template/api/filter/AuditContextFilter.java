@@ -24,7 +24,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *       {@code userId}, ADR-029).</li>
  *   <li>{@code sourceIp}: {@code getRemoteAddr()}, que con {@code server.forward-headers-strategy: framework} es la IP
  *       que informó el gateway en {@code X-Forwarded-For}.</li>
- *   <li>{@code requestPath}: la ruta sin parámetros de consulta.</li>
+ *   <li>{@code route} y {@code operationId}: la ruta con plantilla y la operación del contrato
+ *       ({@link OperationIdResolver}); nunca la ruta con valores ni los parámetros de consulta.</li>
  * </ul>
  *
  * <p>Va dentro de la cadena de Spring Security, después de la autorización ({@code SecurityConfig}); no es un
@@ -60,8 +61,9 @@ public class AuditContextFilter extends OncePerRequestFilter {
         String subject = token.getToken().getSubject();
         String clientId = token.getToken().getClaimAsString(CLIENT_ID_CLAIM);
         ActorType actorType = clientId != null && clientId.equals(subject) ? ActorType.SERVICE : ActorType.USER;
-        return new AuditContext(actorType, subject, clientId, null, request.getRemoteAddr(), request.getRequestURI(),
-                request.getMethod(), operationIdResolver.resolve(request), MDC.get(CorrelationIdFilter.MDC_KEY));
+        OperationIdResolver.ResolvedOperation operation = operationIdResolver.resolve(request);
+        return new AuditContext(actorType, subject, clientId, null, request.getRemoteAddr(), operation.route(),
+                request.getMethod(), operation.operationId(), MDC.get(CorrelationIdFilter.MDC_KEY));
     }
 
     /** Ejecuta el resto de la cadena con el contexto fijado, propagando las excepciones del filtro sin envolverlas. */

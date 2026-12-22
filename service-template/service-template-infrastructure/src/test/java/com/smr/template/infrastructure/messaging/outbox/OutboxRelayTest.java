@@ -25,7 +25,7 @@ class OutboxRelayTest {
     private static final Instant NOW = Instant.parse("2026-12-16T15:00:00Z");
     private static final String EVENT_ID = "0193f0a0-0000-7000-8000-000000000001";
 
-    private final OutboxRelayMapper mapper = mock(OutboxRelayMapper.class);
+    private final OutboxRelaySource mapper = mock(OutboxRelaySource.class);
     private final OutboxMessagePublisher publisher = mock(OutboxMessagePublisher.class);
     private final OutboxRelayProperties properties = new OutboxRelayProperties(true, Duration.ofSeconds(1), 100,
             Duration.ofSeconds(5), 3, Duration.ofSeconds(1), Duration.ofMinutes(10));
@@ -72,12 +72,12 @@ class OutboxRelayTest {
     }
 
     @Test
-    void shouldMoveToFailedWhenAttemptsAreExhausted() {
+    void shouldMoveToDeadWhenAttemptsAreExhausted() {
         givenPending(event(2), new PublishResult.Rejected(EVENT_ID, "returned: 312 NO_ROUTE"));
 
         relay.relayBatch();
 
-        verify(mapper).markFailed(EVENT_ID, 3, "returned: 312 NO_ROUTE");
+        verify(mapper).markDead(EVENT_ID, 3, "returned: 312 NO_ROUTE");
     }
 
     @Test

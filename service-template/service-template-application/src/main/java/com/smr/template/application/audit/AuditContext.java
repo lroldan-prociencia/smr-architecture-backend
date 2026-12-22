@@ -4,8 +4,9 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Contexto de auditoría de la operación en curso (ADR-026 §3.5.1): actor, IP de origen, ruta, método,
- * {@code operationId} y {@code correlationId}.
+ * Contexto de auditoría de la operación en curso (ADR-026 §3.5.1): actor, IP de origen, ruta con plantilla, método,
+ * {@code operationId} y {@code correlationId}. Son los mismos datos que la API fija en la base con
+ * {@code util.set_context} (ADR-030) y los que el adaptador guarda en {@code audit_outbox}.
  *
  * <p>Viaja en el {@code ScopedValue} {@link #CURRENT}, sin pasar por los comandos ni por los puertos. Lo fijan:
  * <ul>
@@ -20,14 +21,15 @@ import java.util.Optional;
  * @param actorId {@code sub} del token, {@code client_id} del servicio o nombre de la tarea
  * @param clientId {@code client_id} del token, si lo hay
  * @param onBehalfOf persona por la que actúa un servicio (M08, ADR-021), si la hay
- * @param sourceIp IP de origen (dato personal: el adaptador la cifra)
- * @param requestPath ruta sin parámetros de consulta
+ * @param sourceIp IP de origen; va en claro en {@code audit_outbox.client_ip} (ADR-026 §3.4)
+ * @param route ruta con plantilla del contrato ({@code /v1/catalog-items/{catalogItemId}}), nunca con valores ni
+ *     parámetros de consulta; {@code null} si la petición no corresponde a ninguna operación
  * @param httpMethod método HTTP
  * @param operationId {@code operationId} del contrato, o el evento o tarea que originó la operación
  * @param correlationId {@code X-Correlation-Id}
  */
 public record AuditContext(ActorType actorType, String actorId, String clientId, String onBehalfOf, String sourceIp,
-        String requestPath, String httpMethod, String operationId, String correlationId) {
+        String route, String httpMethod, String operationId, String correlationId) {
 
     /** Contexto de la operación en curso. */
     public static final ScopedValue<AuditContext> CURRENT = ScopedValue.newInstance();
@@ -68,7 +70,7 @@ public record AuditContext(ActorType actorType, String actorId, String clientId,
 
     /** Copia con la persona por la que actúa un servicio (la fija el adaptador REST al recibir el comando de M08). */
     public AuditContext withOnBehalfOf(String personId) {
-        return new AuditContext(actorType, actorId, clientId, personId, sourceIp, requestPath, httpMethod, operationId,
+        return new AuditContext(actorType, actorId, clientId, personId, sourceIp, route, httpMethod, operationId,
                 correlationId);
     }
 }

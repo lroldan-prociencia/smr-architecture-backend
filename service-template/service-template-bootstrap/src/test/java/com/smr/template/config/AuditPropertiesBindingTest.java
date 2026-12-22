@@ -2,7 +2,6 @@ package com.smr.template.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.smr.template.infrastructure.audit.AuditClass;
 import com.smr.template.infrastructure.audit.AuditProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
@@ -17,8 +16,8 @@ class AuditPropertiesBindingTest {
 
     @Test
     void shouldKeepAggregateTypeCaseInCatalog() {
-        contextRunner.run(context -> assertThat(context.getBean(AuditProperties.class).policyOf("CatalogItem")
-                .auditClass()).isEqualTo(AuditClass.OPTIONAL));
+        contextRunner.run(context -> assertThat(context.getBean(AuditProperties.class).aggregates())
+                .containsKey("CatalogItem"));
     }
 
     @Test
@@ -28,8 +27,13 @@ class AuditPropertiesBindingTest {
     }
 
     @Test
-    void shouldResolvePublicKeyLocationAsFile() {
-        contextRunner.run(context -> assertThat(context.getBean(AuditProperties.class).publicKeyLocation().getFilename())
-                .isEqualTo("audit-public.pem"));
+    void shouldBindSourceApiCode() {
+        contextRunner.run(context -> assertThat(context.getBean(AuditProperties.class).sourceApi()).isEqualTo("M01"));
+    }
+
+    @Test
+    void shouldFailToStartWithInvalidSourceApiCode() {
+        contextRunner.withPropertyValues("smr.audit.source-api=M12")
+                .run(context -> assertThat(context).hasFailed());
     }
 }

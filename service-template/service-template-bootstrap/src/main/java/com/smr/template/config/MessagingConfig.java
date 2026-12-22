@@ -1,8 +1,12 @@
 package com.smr.template.config;
 
 import com.smr.template.infrastructure.audit.AuditProperties;
+import com.smr.template.infrastructure.messaging.outbox.AuditOutboxRelaySource;
+import com.smr.template.infrastructure.messaging.outbox.OutboxMessagePublisher;
 import com.smr.template.infrastructure.messaging.outbox.OutboxRelay;
+import com.smr.template.infrastructure.messaging.outbox.OutboxRelayMapper;
 import com.smr.template.infrastructure.messaging.outbox.OutboxRelayProperties;
+import java.util.List;
 import org.springframework.amqp.core.Declarables;
 import org.springframework.amqp.core.DirectExchange;
 import org.springframework.amqp.core.ExchangeBuilder;
@@ -19,7 +23,9 @@ import org.springframework.context.annotation.Configuration;
  *       {@code smr.<api>.audit} ({@code direct}, durable; ADR-026 §3.5.1). La cola
  *       {@code smr.audit-monitoring.audit-entries} y su enlace los declara M0, no esta API. Una API con eventos o
  *       tareas agrega aquí {@code smr.<api>.events} y {@code smr.<api>.tasks} ({@code topic}).</li>
- *   <li><b>Relay:</b> corre en todas las instancias; {@code smr.outbox.relay.enabled=false} lo apaga en una.</li>
+ *   <li><b>Relay:</b> uno por tabla de salida, {@code outbox_events} (eventos y tareas) y {@code audit_outbox}
+ *       (auditoría, ADR-030); corren en todas las instancias y {@code smr.outbox.relay.enabled=false} los apaga en
+ *       una.</li>
  * </ul>
  */
 @Configuration
@@ -33,8 +39,20 @@ public class MessagingConfig {
     }
 
     @Bean
+    OutboxRelay eventOutboxRelay(OutboxRelayMapper mapper, OutboxMessagePublisher publisher,
+            OutboxRelayProperties properties) {
+        return new OutboxRelay(mapper, publisher, properties);
+    }
+
+    @Bean
+    OutboxRelay auditOutboxRelay(AuditOutboxRelaySource source, OutboxMessagePublisher publisher,
+            OutboxRelayProperties properties) {
+        return new OutboxRelay(source, publisher, properties);
+    }
+
+    @Bean
     @ConditionalOnBooleanProperty(name = "smr.outbox.relay.enabled", matchIfMissing = true)
-    OutboxRelayScheduler outboxRelayScheduler(OutboxRelay relay, OutboxRelayProperties properties) {
-        return new OutboxRelayScheduler(relay, properties);
+    OutboxRelayScheduler outboxRelayScheduler(List<OutboxRelay> relays, OutboxRelayProperties properties) {
+        return new OutboxRelayScheduler(relays, properties);
     }
 }

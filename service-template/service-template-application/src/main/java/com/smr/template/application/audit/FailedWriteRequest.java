@@ -21,7 +21,13 @@ public record FailedWriteRequest(AuditContext context, Instant occurredAt, int h
         Objects.requireNonNull(occurredAt, "occurredAt");
     }
 
+    /** Resultado para el logger {@code AUDIT}. */
     public AuditOutcome outcome() {
         return AuditOutcome.fromHttpStatus(httpStatus);
+    }
+
+    /** Resultado para {@code audit_outbox.result_code}: {@code FAILED} en {@code 4xx}, {@code ERROR} en {@code 5xx}. */
+    public AuditResultCode resultCode() {
+        return AuditResultCode.fromHttpStatus(httpStatus);
     }
 }

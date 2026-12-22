@@ -26,7 +26,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * <ul>
  *   <li>{@code 401} y {@code 403}: logger {@code AUDIT} (CloudWatch);</li>
  *   <li>escritura ({@code POST}, {@code PUT}, {@code PATCH}, {@code DELETE}) que falló ({@code 4xx} o {@code 5xx}):
- *       {@code WRITE_REQUEST} al outbox con {@link FailedWriteAudit}, que no bloquea la respuesta;</li>
+ *       {@code WRITE_REQUEST} a {@code audit_outbox} con {@link FailedWriteAudit}, que no bloquea la respuesta. Si la
+ *       petición no corresponde a ninguna operación del contrato (sin ruta con plantilla), va al logger
+ *       {@code AUDIT}: su ruta con valores no se guarda en la base;</li>
  *   <li>escritura exitosa: logger {@code AUDIT}; su cambio ya queda como {@code DATA_CHANGE} si el agregado se
  *       audita.</li>
  * </ul>
@@ -83,7 +85,7 @@ public class AccessAuditFilter extends OncePerRequestFilter {
         if (status == HttpServletResponse.SC_UNAUTHORIZED || status == HttpServletResponse.SC_FORBIDDEN) {
             access(request, context, status, durationMs);
         } else if (write && status >= 400) {
-            if (context != null) {
+            if (context != null && context.route() != null) {
                 failedWriteAudit.record(new FailedWriteRequest(context, occurredAt, status, durationMs, problemType));
             } else {
                 access(request, null, status, durationMs);

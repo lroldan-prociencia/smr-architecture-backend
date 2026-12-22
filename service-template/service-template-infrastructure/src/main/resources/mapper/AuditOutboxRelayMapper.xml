@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+  Relay de audit_outbox (ADR-011, ADR-026 y ADR-030). Solo DML. El cuerpo del mensaje audit-entry.v1 (2.0.0) es la
+  fila en JSON sin sus columnas de control (id, status, attempts, next_attempt_at, published_at, last_error); los
+  nombres son los de las columnas, como los espera ssg_audit.pr_register_entry en M0. Todas las sentencias corren en
+  la transacción de OutboxRelay.relayBatch. Estados del DBA: FAILED se reintenta y DEAD es el final. Nunca borra
+  registros: la retención de PUBLISHED es de ADR-014.
+-->
+<mapper namespace="com.smr.template.infrastructure.messaging.outbox.AuditOutboxRelayMapper">
+
+    <resultMap id="pendingAuditEntry" type="com.smr.template.infrastructure.messaging.outbox.PendingOutboxEvent">
+        <constructor>
+            <arg column="event_id" javaType="java.lang.String"/>
+            <arg column="exchange" javaType="java.lang.String"/>
+            <arg column="routing_key" javaType="java.lang.String"/>
+            <arg column="payload" javaType="java.lang.String"/>
+            <arg column="headers" javaType="java.lang.String"/>
+            <arg column="attempts" javaType="_int"/>
+            <arg column="occurred_at" javaType="java.time.OffsetDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <select id="lockPendingBatch" resultMap="pendingAuditEntry">
+        SELECT CAST(a.event_id AS text) AS event_id,
+               CAST(#{exchange} AS text) AS exchange,
+               CAST(#{routingKey} AS text) AS routing_key,
+               CAST(to_jsonb(a) - 'id' - 'status' - 'attempts' - 'next_attempt_at' - 'published_at' - 'last_error'
+                    AS text) AS payload,
+               CASE WHEN a.correlation_id IS NULL THEN NULL
+                    ELSE CAST(jsonb_build_object('correlation_id', a.correlation_id) AS text) END AS headers,
+               a.attempts, a.occurred_at
+        FROM audit_outbox a
+        WHERE a.status IN ('PENDING', 'FAILED')
+          AND a.next_attempt_at &lt;= now()
+        ORDER BY a.occurred_at
+        LIMIT #{batchSize}
+        FOR UPDATE SKIP LOCKED
+    </select>
+
+    <update id="markPublished">
+        UPDATE audit_outbox
+        SET status = 'PUBLISHED', published_at = #{publishedAt}, last_error = NULL
+        WHERE event_id = CAST(#{eventId} AS uuid)
+    </update>
+
+    <update id="reschedule">
+        UPDATE audit_outbox
+        SET status = 'FAILED', attempts = #{attempts}, next_attempt_at = #{nextAttemptAt}, last_error = #{lastError}
+        WHERE event_id = CAST(#{eventId} AS uuid)
+    </update>
+
+    <update id="markDead">
+        UPDATE audit_outbox
+        SET status = 'DEAD', attempts = #{attempts}, last_error = #{lastError}
+        WHERE event_id = CAST(#{eventId} AS uuid)
+    </update>
+</mapper>

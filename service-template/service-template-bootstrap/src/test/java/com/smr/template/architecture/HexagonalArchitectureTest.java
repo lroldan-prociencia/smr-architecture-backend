@@ -107,7 +107,7 @@ class HexagonalArchitectureTest {
             .should().dependOnClassesThat().resideInAPackage(API)
             .allowEmptyShould(true);
 
-    /** Ni el dominio ni la aplicación conocen el cifrado de la auditoría (ADR-026). */
+    /** Ni el dominio ni la aplicación cifran: el cifrado de datos personales va en el adaptador (ADR-030 §3.9). */
     @ArchTest
     static final ArchRule shouldKeepCryptographyOutOfDomainAndApplication = noClasses()
             .that().resideInAnyPackage(DOMAIN, APPLICATION)

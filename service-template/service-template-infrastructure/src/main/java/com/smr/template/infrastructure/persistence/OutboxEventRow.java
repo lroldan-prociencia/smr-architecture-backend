@@ -6,7 +6,7 @@ import java.time.OffsetDateTime;
  * Fila nueva de {@code outbox_events} (ADR-011). Estado, intentos y próximo intento toman su valor por defecto
  * ({@code PENDING}, {@code 0}, {@code now()}).
  *
- * @param eventId id del mensaje (UUID; en la auditoría, el {@code auditEntryId})
+ * @param eventId id del mensaje (UUID)
  * @param aggregateType tipo de agregado
  * @param aggregateId id del agregado
  * @param exchange exchange de destino

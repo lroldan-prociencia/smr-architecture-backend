@@ -3,7 +3,8 @@
 <!--
   Relay del outbox (ADR-011). Solo DML sobre outbox_events (tabla pedida al DBA). Todas las sentencias corren en la
   transacción de OutboxRelay.relayBatch: el lote queda bloqueado hasta el commit y las otras instancias lo saltan.
-  Nunca borra registros: la retención de PUBLISHED es de ADR-014.
+  Estados del DBA (ADR-030 §5): FAILED se reintenta y DEAD es el final. Nunca borra registros: la retención de
+  PUBLISHED es de ADR-014.
 -->
 <mapper namespace="com.smr.template.infrastructure.messaging.outbox.OutboxRelayMapper">
 
@@ -19,12 +20,11 @@
         </constructor>
     </resultMap>
 
-    <!-- Usa el índice parcial ix_outbox_events_pending. -->
     <select id="lockPendingBatch" resultMap="pendingOutboxEvent">
         SELECT CAST(event_id AS text) AS event_id, exchange, routing_key, CAST(payload AS text) AS payload,
                CAST(headers AS text) AS headers, attempts, occurred_at
         FROM outbox_events
-        WHERE status = 'PENDING'
+        WHERE status IN ('PENDING', 'FAILED')
           AND next_attempt_at &lt;= now()
         ORDER BY occurred_at
         LIMIT #{batchSize}
@@ -39,13 +39,13 @@
 
     <update id="reschedule">
         UPDATE outbox_events
-        SET attempts = #{attempts}, next_attempt_at = #{nextAttemptAt}, last_error = #{lastError}
+        SET status = 'FAILED', attempts = #{attempts}, next_attempt_at = #{nextAttemptAt}, last_error = #{lastError}
         WHERE event_id = CAST(#{eventId} AS uuid)
     </update>
 
-    <update id="markFailed">
+    <update id="markDead">
         UPDATE outbox_events
-        SET status = 'FAILED', attempts = #{attempts}, last_error = #{lastError}
+        SET status = 'DEAD', attempts = #{attempts}, last_error = #{lastError}
         WHERE event_id = CAST(#{eventId} AS uuid)
     </update>
 </mapper>

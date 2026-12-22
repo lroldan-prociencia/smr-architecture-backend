@@ -73,6 +73,17 @@ class AccessAuditFilterTest {
     }
 
     @Test
+    void shouldNotRecordFailedWriteWhenRequestMatchesNoOperation() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/v1/unknown/15");
+        request.setAttribute(AuditContextFilter.AUDIT_CONTEXT_ATTRIBUTE, new AuditContext(ActorType.USER, "user-sub",
+                "web-client", null, "203.0.113.25", null, "POST", null, "corr-1"));
+
+        filter.doFilter(request, new MockHttpServletResponse(), respondingWith(404));
+
+        verify(failedWriteAudit, never()).record(any());
+    }
+
+    @Test
     void shouldCarryProblemTypeOfFailedWrite() throws Exception {
         MockHttpServletRequest request = request("POST");
         request.setAttribute(AccessAuditFilter.PROBLEM_TYPE_ATTRIBUTE, "urn:smr:problem:common:validation-error");

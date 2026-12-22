@@ -1,6 +1,9 @@
 package com.smr.template.application.audit;
 
-/** Resultado de una petición auditada (columna {@code outcome} de {@code audit_entries}, ADR-026 §3.2). */
+/**
+ * Resultado de una petición en el logger {@code AUDIT} (CloudWatch, ADR-024 §3.3). La auditoría en base usa
+ * {@link AuditResultCode}.
+ */
 public enum AuditOutcome {
     SUCCESS, DENIED, NOT_FOUND, INVALID, CONFLICT, ERROR;
 

@@ -7,18 +7,10 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.security.GeneralSecurityException;
-import java.security.KeyPairGenerator;
-import java.util.Base64;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 
 /**
  * Arranca la aplicación completa en un puerto libre y comprueba el prefijo público (ADR-022 §3.1). No usa
@@ -40,16 +32,8 @@ class ServiceTemplateApplicationTest {
 
     private static final HttpClient HTTP_CLIENT = HttpClient.newHttpClient();
 
-    @TempDir
-    static Path tempDir;
-
     @LocalServerPort
     private int port;
-
-    @DynamicPropertySource
-    static void auditPublicKey(DynamicPropertyRegistry registry) {
-        registry.add("smr.audit.public-key-location", () -> writePublicKey().toUri().toString());
-    }
 
     @Test
     void shouldServeLivenessProbeUnderApiPrefix() throws Exception {
@@ -75,18 +59,5 @@ class ServiceTemplateApplicationTest {
     private HttpResponse<String> get(String path) throws IOException, InterruptedException {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).build();
         return HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
-    }
-
-    private static Path writePublicKey() {
-        try {
-            KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
-            generator.initialize(3072);
-            String encoded = Base64.getMimeEncoder(64, new byte[] {'\n'})
-                    .encodeToString(generator.generateKeyPair().getPublic().getEncoded());
-            return Files.writeString(tempDir.resolve("audit-public.pem"),
-                    "-----BEGIN PUBLIC KEY-----\n" + encoded + "\n-----END PUBLIC KEY-----\n");
-        } catch (GeneralSecurityException | IOException exception) {
-            throw new IllegalStateException(exception);
-        }
     }
 }

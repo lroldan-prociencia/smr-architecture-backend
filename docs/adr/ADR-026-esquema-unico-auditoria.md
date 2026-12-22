@@ -258,7 +258,7 @@ Los permisos de RabbitMQ (configurar, escribir y leer por expresión regular en 
   - El `UPDATE … WHERE … AND version = n - 1` (ADR-008) solo afecta la fila si nadie la cambió desde esa lectura. Si afecta una fila, el estado anterior es exactamente el que se cargó; si no afecta ninguna, responde `409` y no hay entrada.
   - No se relee el registro dentro de la transacción: sería otra consulta por escritura y no agrega garantía.
   - El adaptador compara las filas que persiste (`*Row`) de los dos estados, también las de las entidades hijas, y no los objetos de dominio: así audita lo que realmente se guarda.
-- **Contexto de la petición (ajuste 2, §1.3):** `AuditContext` es un `ScopedValue` de Java 25 definido en `*-application` (JDK, sin Spring), con el actor (`actorType`, `actorId`, `clientId`, `onBehalfOf`), la IP de origen, la ruta, el método, el `operationId` y el `correlationId`.
+- **Contexto de la petición (ajuste 2, §1.3):** `AuditContext` es un `ScopedValue` de Java 25 definido en `*-application` (JDK, sin Spring), con el actor (`actorType`, `actorId`, `clientId`, `onBehalfOf`), la IP de origen, la ruta con plantilla del contrato (`route`, nunca con valores), el método, el `operationId` y el `correlationId`.
   - El filtro de `*-api` lo llena con `ScopedValue.where(...).run(...)` al recibir la petición; como los hilos virtuales no comparten estado, cada petición ve solo el suyo y no hay variables de sesión de la conexión como en SmartSIG (§1.1).
   - Los consumidores de mensajes lo fijan con el actor `SERVICE` (el `producer` y el `onBehalfOf` del mensaje) y las tareas programadas con `SYSTEM`, sin IP ni ruta.
   - Si el adaptador no encuentra contexto, falla: un cambio auditado sin actor es un error de programación.
@@ -269,7 +269,7 @@ Los permisos de RabbitMQ (configurar, escribir y leer por expresión regular en 
     - `failed_attempts`, `last_failed_at` y `locked_until` de `user_credential` (`UserCredential`).
 
     Cada adaptador declara esos campos excluidos por agregado. Si solo cambiaron campos excluidos, no hay entrada `DATA_CHANGE`, igual que un `UPDATE` sin cambios. Los demás cambios de esas tablas sí generan `DATA_CHANGE`: el estado de la cuenta, su tipo, su vínculo con la persona y el cambio de contraseña (el hash nunca va, §3.4). Un desbloqueo hecho a mano por un administrador tampoco es técnico y se audita como `DATA_CHANGE`.
-  - toma el actor, la IP y la ruta de `AuditContext`;
+  - toma el actor, la IP, la ruta con plantilla y el `correlationId` de `AuditContext` y los envía en la fila (`actor`, `client_ip`, `route`, `correlation_id`); `entity_id`, `db_user`, `actor_role` y `trace_id` los llena la base desde `util.set_context`;
   - aplica los valores protegidos (§3.4) y guarda la entrada en **`audit_outbox` del esquema de la propia API** (ADR-030; antes `outbox_events`);
   - si la transacción se revierte, no queda entrada.
 - **Publicación:** el relay del outbox (ADR-011) publica en el exchange `direct` **`smr.<api>.audit`** con publisher confirms y con `mandatory`: un mensaje de auditoría sin ruta es un error de configuración (falta la cola de M0).
@@ -281,9 +281,10 @@ Los permisos de RabbitMQ (configurar, escribir y leer por expresión regular en 
 - **Para qué:** es la evidencia que pide la UTI ante un reclamo. Por ejemplo, un postulante dice que pulsó «enviar» antes del cierre y el sistema falló: la entrada muestra a qué hora llegó la petición, con qué resultado y su `correlationId` para buscar el error en CloudWatch.
 - **Solo las que fallan (ajuste 3, §1.3):** respuestas `4xx` (salvo `401` y `403`, que van al logger `AUDIT`) y `5xx`. Una escritura exitosa ya deja su `DATA_CHANGE` con la IP y la ruta si el agregado se audita, y en todo caso queda en el logger `AUDIT` como en ADR-024 §3.3. Así el autoguardado de formularios de los cierres de convocatoria no llena el outbox ni `audit_entries`.
 - **Quién lo escribe:** el filtro de `*-api`, al terminar la respuesta de cada `POST`, `PUT`, `PATCH` o `DELETE` que falló. Usa los mismos campos y exclusiones de ADR-024 §3.3: nunca cuerpos, parámetros de consulta, `Authorization`, cookies ni valores de datos.
-- **Cómo:** en el outbox de su propio esquema, en una **transacción corta propia** fuera de la respuesta (hilo virtual), detrás de un **bulkhead** que acota su uso del pool de HikariCP. Si la petición falló, su transacción ya se revirtió, por eso no puede ir en ella.
+- **Cómo:** en `audit_outbox` de su propio esquema, en una **transacción corta propia** fuera de la respuesta (hilo virtual), detrás de un **bulkhead** que acota su uso del pool de HikariCP. Si la petición falló, su transacción ya se revirtió, por eso no puede ir en ella.
 - **Si falla el guardado o el bulkhead está lleno:** `log.warn` y la entrada sale por el logger `AUDIT` a CloudWatch con el mismo `event_id`. No se reingiere: queda en CloudWatch.
 - **No es transaccional:** si la instancia cae antes de guardarla, la entrada se pierde. El registro confiable de los cambios es `DATA_CHANGE`.
+- **Sin operación del contrato:** una escritura que no corresponde a ninguna operación (ruta inexistente) no tiene ruta con plantilla; va solo al logger `AUDIT`, para no guardar en la base una ruta con valores.
 - **APIs sin outbox:** una API que no tiene `outbox_events` por su propio diseño (M10, ADR-023 §3.1) no lo crea solo para la auditoría: no tiene agregados auditados, y sus escrituras fallidas van solo al logger `AUDIT`.
 
 #### 3.5.3 Consumo en M0
@@ -433,8 +434,8 @@ Acuerdo de la reunión: cada herramienta guarda lo suyo y la base no se llena de
 - **Hecho (22/12/2026):** el DBA creó `ssg_audit` en la base `prociencia` v1.1.0 (particiones mensuales, sellos y `pr_register_entry`); la solicitud del 16/12/2026 quedó reemplazada por la base y el contrato pasó a `audit-entry.v1` 2.0.0 con el formato del DBA (ADR-030 §5, punto 13).
 - **Pendientes:**
   - con el DBA, solo texto y restricciones: corregir los comentarios de `audit_policies` (punto 11), `audit_outbox.changes` y `fn_seal` (punto 13), y aceptar `M11` en el `CHECK` de `source_api` (punto 1);
-  - en `service-template`:
-    - rehacer `infrastructure.audit` al formato del DBA (fila de `audit_outbox`) y quitar el cifrado del mensaje;
+  - en `service-template` (el formato del DBA y el relay sobre `audit_outbox` ya están, 22/12/2026):
+    - que el DBA cree `audit_outbox` y las funciones `util.*` en la base local de la plantilla, para probar el flujo completo; hasta entonces las escrituras de `CatalogItem` responden `500`;
     - registrar en el logger `AUDIT` las lecturas de operaciones `x-smr-personal-data` y `x-smr-export` (§3.7; hoy el filtro solo cubre las escrituras);
     - prueba de contrato que valide el mensaje serializado contra `audit-entry.v1` 2.0.0;
     - métricas del relay para las alarmas de §3.7;

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+  Outbox de auditoría del esquema propio (ADR-026 y ADR-030; tabla del DBA, util.pr_create_audit_outbox). Solo DML.
+  entity_id, actor_role, db_user y trace_id toman el valor por defecto de la base (util.set_context); status,
+  attempts y next_attempt_at, el del outbox. Lo publica el relay (AuditOutboxRelayMapper.xml).
+-->
+<mapper namespace="com.smr.template.infrastructure.persistence.AuditOutboxMapper">
+
+    <insert id="insert">
+        INSERT INTO audit_outbox (event_id, occurred_at, entry_type, source_api, actor, client_ip, correlation_id,
+                                  http_method, route, http_status, duration_ms, result_code, aggregate_type,
+                                  aggregate_public_id, business_action, version_from, version_to, changes,
+                                  error_code, details)
+        VALUES (CAST(#{eventId} AS uuid), #{occurredAt}, #{entryType}, #{sourceApi}, #{actor},
+                CAST(#{clientIp,jdbcType=VARCHAR} AS inet), #{correlationId,jdbcType=VARCHAR},
+                #{httpMethod,jdbcType=VARCHAR}, #{route,jdbcType=VARCHAR}, #{httpStatus,jdbcType=INTEGER},
+                #{durationMs,jdbcType=BIGINT}, #{resultCode}, #{aggregateType,jdbcType=VARCHAR},
+                CAST(#{aggregatePublicId,jdbcType=VARCHAR} AS uuid), #{businessAction,jdbcType=VARCHAR},
+                #{versionFrom,jdbcType=BIGINT}, #{versionTo,jdbcType=BIGINT},
+                CAST(#{changes,jdbcType=VARCHAR} AS jsonb), #{errorCode,jdbcType=VARCHAR},
+                CAST(#{details,jdbcType=VARCHAR} AS jsonb))
+    </insert>
+</mapper>

@@ -60,8 +60,6 @@ server:
   # Detrás del gateway (ADR-022): la IP de origen (auditoría, ADR-026) sale de X-Forwarded-For.
   forward-headers-strategy: framework
 
-# Auditoría hacia M0 audit-monitoring (ADR-026). La clave pública de M0 está en backend-config; la privada solo la
-# tiene M0. En desarrollo, el par de prueba de backend-config/audit-monitoring/ (nunca el de producción).
 smr:
   # Dos emisores de confianza (ADR-015 y ADR-029 §3.4). La audiencia es la de esta API; los emisores (users = M01,
   # applications = Cognito: issuer, jwk-set-uri y allowed-client-ids) se definen por ambiente en backend-config.
@@ -70,22 +68,22 @@ smr:
     jwt:
       audience: smr-${spring.application.name}
 
+  # Auditoría hacia M0 audit-monitoring (ADR-026 y ADR-030): la entrada va a audit_outbox del esquema propio y el
+  # relay publica la fila como mensaje audit-entry.v1 (2.0.0). Sin cifrado: lo que la tabla guarda en claro va en claro.
   audit:
-    producer: ${spring.application.name}
+    # Código de la API dueña del esquema (M01 … M11); la base solo acepta el suyo. Al crear el servicio, el propio.
+    source-api: M01
     exchange: smr.${spring.application.name}.audit
     routing-key: audit-entry.v1
-    public-key-location: file:${BACKEND_CONFIG_DIR:../../backend-config}/audit-monitoring/audit-public.pem
-    key-version: "1"
-    # Catálogo de agregados auditables (ADR-026 §3.6). Los nombres de campo son los de la fila (*Row).
-    # MANDATORY: datos personales, roles, cuentas y dinero; no se pueden quitar desde M0.
-    # OPTIONAL: catálogos y configuración; M0 descarta los inactivos al consumir.
+    # Catálogo de agregados auditables (ADR-026 §3.6), con los nombres de columna (snake_case). Qué es obligatorio y
+    # qué opcional lo decide M0 con audit_policies; la API envía todo su catálogo. Las columnas *_enc se registran
+    # como "changed"; las *_hash, solo si están en hash-fields.
     aggregates:
       CatalogItem:
-        audit-class: OPTIONAL
-        default-active: true
         secret-fields: []
         masked-fields: []
         last-four-fields: []
+        hash-fields: []
 
   # Relay del outbox (ADR-011 §3.4); los valores son los iniciales del ADR y se ajustan por API.
   outbox:

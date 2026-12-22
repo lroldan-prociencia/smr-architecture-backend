@@ -12,7 +12,7 @@ Registro de especificaciones generadas con `/solicitud-dba`. El backend no ejecu
 
 | Fecha | Objetos solicitados | Caso de uso | Estado |
 | :-- | :-- | :-- | :-- |
-| 2026-12-16 | Tabla técnica `outbox_events` (ADR-011) y su índice de sondeo, en el esquema de la conexión de la plantilla (`bytsscom_bytcore` de la copia local de SmartSIG), solo en el ambiente local de la plantilla. | Auditoría de cambios de `CatalogItem` y de escrituras fallidas hacia M0 (ADR-026): el adaptador guarda el mensaje cifrado en el outbox, en la transacción del cambio | `Solicitada` |
+| 2026-12-16 | Tabla técnica `outbox_events` (ADR-011) y su índice de sondeo, en el esquema de la conexión de la plantilla (`bytsscom_bytcore` de la copia local de SmartSIG), solo en el ambiente local de la plantilla. | Auditoría de cambios de `CatalogItem` y de escrituras fallidas hacia M0 (ADR-026): el adaptador guarda el mensaje cifrado en el outbox, en la transacción del cambio | `Reemplazada` (2026-12-22: la auditoría va a `audit_outbox`, ADR-030) |
 | 2026-12-08 | (1) Resincronizar `lista_idlista_seq` (`last_value` 20601 < `max(id_lista)` 21464) y asignarla como `DEFAULT` de `lista.id_lista`. (2) Nueva columna `lista.version BIGINT NOT NULL DEFAULT 1` para bloqueo optimista (ADR-008). | CRUD de `CatalogItem` ([casos-de-uso.md](../aplicacion/casos-de-uso.md)) | `Atendida` (2026-12-08; verificada: default `nextval`, secuencia en 21464 = `max(id_lista)`, `version` en 1 para las 3048 filas) |
 
 ## Propuesta de script — solicitud 2026-12-08
@@ -91,6 +91,8 @@ COMMIT;
 > **Pendiente:** Evaluar con el DBA los hallazgos no bloqueantes.
 
 ## Especificación — solicitud 2026-12-16
+
+> **Reemplazada el 22/12/2026.** Con el estándar del DBA (ADR-030) y el formato `audit-entry.v1` 2.0.0, la auditoría ya no va en `outbox_events` ni cifrada: va a `audit_outbox`, que el DBA crea en cada esquema con `util.pr_create_audit_outbox`. Mientras la base local de la plantilla no tenga `audit_outbox` (con las funciones `util.*` de sus valores por defecto), registrar, actualizar o desactivar un ítem de catálogo responde `500`. Se pide junto con el resto del estándar del DBA en la base local (`row_version`, `public_id`, `entity_id`, `util.set_context`). Esta especificación queda solo como historial.
 
 ### 1. Resumen de la Solicitud
 

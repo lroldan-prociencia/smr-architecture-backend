@@ -75,7 +75,7 @@ public class CatalogItemPersistenceAdapter implements CatalogItemRepository {
         } catch (DuplicateKeyException exception) {
             throw new CatalogItemIdConflictException(item.id());
         }
-        audit(item, "CREATE", null, row);
+        audit(item, "CREATE", null, null, row);
     }
 
     @Override
@@ -85,7 +85,7 @@ public class CatalogItemPersistenceAdapter implements CatalogItemRepository {
         if (catalogItemMapper.update(row) == 0) {
             throw new CatalogItemVersionConflictException(updated.id());
         }
-        audit(updated, "UPDATE", toRow(previous), row);
+        audit(updated, "UPDATE", previous.version(), toRow(previous), row);
     }
 
     @Override
@@ -94,12 +94,18 @@ public class CatalogItemPersistenceAdapter implements CatalogItemRepository {
         if (catalogItemMapper.updateStatus(updated.id().value(), toCode(updated.status()), updated.version()) == 0) {
             throw new CatalogItemVersionConflictException(updated.id());
         }
-        audit(updated, "DEACTIVATE", toRow(previous), toRow(updated));
+        audit(updated, "DEACTIVATE", previous.version(), toRow(previous), toRow(updated));
     }
 
-    private void audit(CatalogItem item, String action, CatalogItemRow previousRow, CatalogItemRow updatedRow) {
-        auditTrail.record(new AuditEntry(AGGREGATE_TYPE, String.valueOf(item.id().value()), item.version(), action,
-                RowChanges.between(previousRow, updatedRow, NOT_AUDITED_FIELDS)));
+    /**
+     * Pendiente (ADR-030): la tabla heredada {@code lista} no tiene {@code public_id}, así que la plantilla envía su id
+     * numérico. Sobre una tabla del DBA se envía el {@code public_id} (la columna {@code aggregate_public_id} es
+     * {@code uuid}).
+     */
+    private void audit(CatalogItem item, String action, Long versionFrom, CatalogItemRow previousRow,
+            CatalogItemRow updatedRow) {
+        auditTrail.record(new AuditEntry(AGGREGATE_TYPE, String.valueOf(item.id().value()), versionFrom,
+                item.version(), action, RowChanges.between(previousRow, updatedRow, NOT_AUDITED_FIELDS)));
     }
 
     private static CatalogItem toDomain(CatalogItemRow row) {
