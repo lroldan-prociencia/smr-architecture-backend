@@ -43,7 +43,7 @@ El esquema es del DBA (ADR-003), así que el backend se alinea a su estándar.
   - propiedades `smr.*` y variables `SMR_*`.
 - Los objetos de base de datos usan el prefijo del DBA, `ssg_` (§3.3), no `smr_`.
 - No cambian:
-  - la carpeta `PGFC/` en disco;
+  - la carpeta `PGFC/` en disco. **Ajustado el 21/12/2026:** la carpeta pasó a `backend/` al separar el código en un repositorio por servicio (`smr-architecture`, `smr-audit-monitoring`, `smr-platform-security` y uno `smr-<servicio>` por cada módulo nuevo), con `backend-config/` y `backend-fixtures/` al lado. Ver el `README.md` de `smr-architecture`;
   - el contenedor local `pgfc-rabbitmq` y su usuario `pgfc-dev`;
   - las menciones al portal, que sí es el PGFC.
 
