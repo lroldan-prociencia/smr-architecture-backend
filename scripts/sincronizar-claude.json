@@ -1,0 +1,38 @@
+{
+  "comentario": "Configuración de scripts/sincronizar-claude.py. baseDir es relativo a la raíz de smr-architecture. Cada repositorio indica qué ADR, decisiones pendientes, secciones del glosario y contextos del mapa recibe.",
+  "baseDir": "..",
+  "comunes": [
+    "settings.json",
+    "agents",
+    "hooks",
+    "rules/estandares-codigo.md",
+    "rules/dominio-aplicacion.md",
+    "rules/infraestructura-persistencia-cache.md",
+    "rules/api-openapi.md",
+    "rules/bootstrap-archunit.md",
+    "rules/patrones-distribuidos-datos.md",
+    "rules/resiliencia-seguridad-operacion.md",
+    "skills/nuevo-endpoint",
+    "skills/solicitud-dba",
+    "skills/escribir-pruebas",
+    "skills/revision-pull-request",
+    "skills/analisis-impacto-contrato",
+    "skills/documentar"
+  ],
+  "repositorios": {
+    "smr-audit-monitoring": {
+      "modulo": "M0 audit-monitoring",
+      "adr": ["ADR-001", "ADR-002", "ADR-003", "ADR-004", "ADR-005", "ADR-006", "ADR-007", "ADR-008", "ADR-009", "ADR-010", "ADR-011", "ADR-012", "ADR-013", "ADR-014", "ADR-015", "ADR-016", "ADR-022", "ADR-023", "ADR-024", "ADR-026", "ADR-029", "ADR-030"],
+      "pendientes": ["Auditoría (ADR-024 y ADR-026)", "Estándar de base de datos (ADR-030 §5)"],
+      "glosario": ["1.1"],
+      "contextos": ["audit-monitoring", "platform-security", "external-integrations", "siaf-integration"]
+    },
+    "smr-platform-security": {
+      "modulo": "M01 platform-security",
+      "adr": ["ADR-001", "ADR-002", "ADR-003", "ADR-004", "ADR-005", "ADR-006", "ADR-007", "ADR-008", "ADR-009", "ADR-010", "ADR-011", "ADR-012", "ADR-013", "ADR-014", "ADR-015", "ADR-016", "ADR-017", "ADR-020", "ADR-022", "ADR-024", "ADR-025", "ADR-026", "ADR-028", "ADR-029", "ADR-030"],
+      "pendientes": ["CTI Vitae", "Auditoría (ADR-024 y ADR-026)", "ADR-029 (identidad de usuarios en M01", "Estándar de base de datos (ADR-030 §5)"],
+      "glosario": ["1.1", "1.2"],
+      "contextos": ["platform-security", "audit-monitoring", "document-management", "contest-submission-evaluation", "project-monitoring", "expenditure-execution", "PeruCRIS"]
+    }
+  }
+}
