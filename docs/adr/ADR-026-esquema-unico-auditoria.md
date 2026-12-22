@@ -4,6 +4,7 @@
 - **Ajustado por ADR-029 (aceptado el 21/12/2026):** las sesiones de usuario (inicios, fallos, código, bloqueos, renovación, cierre, cambios de contraseña) las registra M01, no Cognito (ADR-029 §3.7). Ajusta §1, §3.7 y §3.9; Cognito solo registra los accesos de las aplicaciones.
 - **Ajustado el 21/12/2026 (ADR-030 §5, punto 3):** se adopta el diseño del DBA: los hechos de sesión de M01 son un tercer tipo de entrada, `SESSION`, en `audit_entries` (por `audit_outbox` y cola, como los demás; obligatorio; consulta en `v_login_log` y en la ventana de M0). Solo quedan en el logger `AUDIT` las renovaciones y los intentos con cuentas inexistentes. Ajusta §3.3, §3.7 y §3.8.
 - **Ajustado el 21/12/2026 (ADR-029 §3.7):** los campos técnicos que cambia el ingreso no generan `DATA_CHANGE`, porque ya quedan como `SESSION` (§3.5.1).
+- **Ajustado el 22/12/2026 (base v1.1.0, ADR-030 §5 punto 13):** el mensaje `audit-entry.v1` (2.0.0) es la fila de `audit_outbox` en JSON, con los nombres de sus columnas, y M0 la inserta con `ssg_audit.pr_register_entry` (§3.4, §3.5.3). El mensaje ya no dice si el agregado es obligatorio: M0 lo decide con `audit_policies`, y guarda los agregados que no están registrados como «sin clasificar» (§3.6). Las particiones son mensuales; M0 dispara su creación y el sellado con los procedimientos del DBA (§3.2, §3.3).
 - **Fecha:** 2026-12-16
 - **Contexto / Módulo afectado:**
   - nuevo módulo **M0 `audit-monitoring`**: único dueño del esquema `ssg_audit` y de sus credenciales. Recibe la auditoría por cola, administra lo auditado y expone la ventana de monitoreo;
@@ -195,6 +196,8 @@ Volumen de referencia, medido en la copia de producción de `tbl_audit_iud` (mue
 
 - **Columnas (propuesta al DBA):**
 
+  > **Ajustado el 22/12/2026:** manda la tabla que construyó el DBA (base v1.1.0), con sus nombres: `id`, `source_event_id` (el `event_id` del mensaje), `source_api` (`M01`…), `actor`, `actor_role`, `db_user`, `client_ip`, `route` (con plantilla), `result_code` (`OK`, `FAILED`, `DENIED`, `ERROR`), `aggregate_public_id`, `business_action`, `version_from`, `version_to`, `changes`, `details`, `correlation_id`, `trace_id`, `entity_id` y `received_at`. El tipo de actor, `operation_id`, `client_id` y `on_behalf_of` van en `details`. La tabla siguiente queda como la propuesta original.
+
   | Columna | Contenido |
   | :-- | :-- |
   | `audit_entry_id` | UUID v7 generado por la API que arma la entrada; también es el id del mensaje |
@@ -210,6 +213,8 @@ Volumen de referencia, medido en la copia de producción de `tbl_audit_iud` (mue
   | `correlation_id` | `X-Correlation-Id`; une las entradas de una operación con sus logs en CloudWatch |
 
 - **Particiones e índices (DBA):**
+
+  > **Ajustado el 22/12/2026:** el DBA las hizo **mensuales** (creadas hasta diciembre de 2027) con la clave única `(source_event_id, occurred_at)`, índices por actor, agregado, tipo, entidad, IP y `correlation_id`, y sellos SHA-256 encadenados (`audit_seals`, `fn_seal`, `fn_verify_seals`). Un trigger impide `UPDATE` y `DELETE` en `audit_entries` y `audit_seals`.
   - partición por `occurred_at`. La granularidad la propone el DBA analizando la data histórica de SmartSIG. En la reunión se inclinó por **año o periodo** en lugar de mes, porque las consultas se hacen por año (Oswaldo y Óscar);
   - clave `(audit_entry_id, occurred_at)`, porque en una tabla particionada toda clave única incluye la columna de partición;
   - índices según los filtros que más usa la UTI (usuario, año y API): `(actor_id, occurred_at)`, `(api, occurred_at)`, `(aggregate_type, aggregate_id)` y `correlation_id`;
@@ -221,7 +226,7 @@ Volumen de referencia, medido en la copia de producción de `tbl_audit_iud` (mue
 | :-- | :-- |
 | Rol de base de datos de M0 | `USAGE` de `ssg_audit`; `SELECT` e `INSERT` en `audit_entries`, sin `UPDATE` ni `DELETE`; DML en `audit_policies`. No tiene `outbox_events` ni `inbox_events`: no publica eventos, y la clave de `audit_entries` hace de inbox (§3.5.3) |
 | Rol de base de datos de cada API | **Ninguno sobre `ssg_audit`** |
-| DBA | Crea y archiva particiones; nadie más borra registros de auditoría |
+| DBA | Archiva las particiones antiguas; nadie más borra registros de auditoría. Las particiones nuevas y los sellos los crean sus procedimientos `SECURITY DEFINER` (`pr_run_daily_maintenance`, `fn_seal`), que M0 ejecuta: M0 no tiene permisos de DDL (ajustado el 22/12/2026) |
 | Usuario de RabbitMQ de cada API | Solo escribir en su exchange `smr.<api>.audit` |
 | Usuario de RabbitMQ de M0 | Declarar y leer `smr.audit-monitoring.audit-entries` y enlazarla a los `smr.<api>.audit`. Nadie más puede enlazar colas a esos exchanges |
 
@@ -229,10 +234,10 @@ Los permisos de RabbitMQ (configurar, escribir y leer por expresión regular en 
 
 ### 3.4 Mensaje de auditoría y protección de datos
 
-- **Contrato `audit-entry.v1`:** lo define M0, el único consumidor, en `audit-monitoring-api/src/main/resources/asyncapi/audit-monitoring-audit-entries.yaml`, con las reglas de versionado de ADR-013 (un cambio compatible mantiene `v1`). Cada API lo produce con su propio DTO, sin librería común.
+- **Contrato `audit-entry.v1`:** lo define M0, el único consumidor, en `audit-monitoring-api/src/main/resources/asyncapi/audit-monitoring-audit-entries.yaml`, con las reglas de versionado de ADR-013 (un cambio compatible mantiene `v1`). **Desde la 2.0.0 (22/12/2026) el mensaje es la fila de `audit_outbox` en JSON** con los nombres de sus columnas, el formato que diseñó el DBA: todas las APIs tienen la misma tabla, el relay la publica sin sus columnas de control y M0 la pasa a `pr_register_entry` sin traducir campos.
 - **Contenido:**
-  - **en claro:** `auditEntryId`, `entryType`, `occurredAt`, `producer`, `correlationId`, `operationId`, el actor (`actorType`, `actorId`, `clientId`, `onBehalfOf`, todos ids opacos), el agregado (`aggregateType`, `aggregateId`, `aggregateVersion`, `action`, y para la política de §3.6 `auditClass` y `defaultActive`) y la petición (`requestPath`, `httpMethod`, `httpStatus`, `outcome`, `durationMs`);
-  - **también en claro, ya enmascarados en origen:** `changes` y `sourceIp`.
+  - **en claro:** `event_id`, `entry_type`, `occurred_at`, `source_api`, `entity_id`, `correlation_id`, `trace_id`, el actor (`actor`, `actor_role`, `db_user`; ids opacos), el agregado (`aggregate_type`, `aggregate_public_id`, `business_action`, `version_from`, `version_to`), la petición (`route` con plantilla, `http_method`, `http_status`, `result_code`, `duration_ms`, `error_code`) y `details` (`actor_type`, `operation_id`, `client_id`, `on_behalf_of` y lo propio de cada tipo);
+  - **también en claro, ya enmascarados en origen:** `changes` y `client_ip`.
 - **Regla: la auditoría nunca protege un dato menos que su tabla de origen.** Se aplica en la API, antes de guardar la entrada (lo pedido en la reunión, como ADR-024 §3.2):
   - los **secretos** (contraseñas, tokens, códigos) nunca;
   - los **campos que la tabla guarda cifrados** (`*_enc`, ADR-030: documento, contactos, fecha de nacimiento, cuentas bancarias) **sí se auditan, pero sin su valor**: queda registrado que el campo cambió, quién y cuándo, y el valor se reemplaza por la marca `"changed"` (en las cuentas bancarias, los últimos 4 dígitos);
@@ -277,7 +282,7 @@ Los permisos de RabbitMQ (configurar, escribir y leer por expresión regular en 
 - **Solo las que fallan (ajuste 3, §1.3):** respuestas `4xx` (salvo `401` y `403`, que van al logger `AUDIT`) y `5xx`. Una escritura exitosa ya deja su `DATA_CHANGE` con la IP y la ruta si el agregado se audita, y en todo caso queda en el logger `AUDIT` como en ADR-024 §3.3. Así el autoguardado de formularios de los cierres de convocatoria no llena el outbox ni `audit_entries`.
 - **Quién lo escribe:** el filtro de `*-api`, al terminar la respuesta de cada `POST`, `PUT`, `PATCH` o `DELETE` que falló. Usa los mismos campos y exclusiones de ADR-024 §3.3: nunca cuerpos, parámetros de consulta, `Authorization`, cookies ni valores de datos.
 - **Cómo:** en el outbox de su propio esquema, en una **transacción corta propia** fuera de la respuesta (hilo virtual), detrás de un **bulkhead** que acota su uso del pool de HikariCP. Si la petición falló, su transacción ya se revirtió, por eso no puede ir en ella.
-- **Si falla el guardado o el bulkhead está lleno:** `log.warn` y la entrada sale por el logger `AUDIT` a CloudWatch con el mismo `audit_entry_id`. No se reingiere: queda en CloudWatch.
+- **Si falla el guardado o el bulkhead está lleno:** `log.warn` y la entrada sale por el logger `AUDIT` a CloudWatch con el mismo `event_id`. No se reingiere: queda en CloudWatch.
 - **No es transaccional:** si la instancia cae antes de guardarla, la entrada se pierde. El registro confiable de los cambios es `DATA_CHANGE`.
 - **APIs sin outbox:** una API que no tiene `outbox_events` por su propio diseño (M10, ADR-023 §3.1) no lo crea solo para la auditoría: no tiene agregados auditados, y sus escrituras fallidas van solo al logger `AUDIT`.
 
@@ -285,7 +290,8 @@ Los permisos de RabbitMQ (configurar, escribir y leer por expresión regular en 
 
 - Una cola quorum, `smr.audit-monitoring.audit-entries`, enlazada a cada `smr.<api>.audit`.
 - Antes de insertar, M0 aplica la política (§3.6): una entrada `DATA_CHANGE` de un agregado opcional inactivo se confirma (ack) sin guardarla.
-- M0 valida e inserta con `ON CONFLICT DO NOTHING` sobre `(audit_entry_id, occurred_at)`. Esa clave hace de inbox: una nueva entrega no duplica la entrada.
+- M0 valida e inserta con `ssg_audit.pr_register_entry`, que usa `ON CONFLICT DO NOTHING` sobre `(source_event_id, occurred_at)`. Esa clave hace de inbox: una nueva entrega no duplica la entrada.
+- **Mantenimiento (ajustado el 22/12/2026):** M0 ejecuta `fn_seal` cada 5 minutos y `pr_run_daily_maintenance` una vez al día (particiones a 12 meses y alerta). Son tareas de nivel 1 de ADR-012, en todas las instancias, sin ShedLock: `fn_seal` se serializa con `pg_advisory_xact_lock`. La verificación de sellos (`fn_verify_seals`) corre de noche. `v_partition_status` alimenta las alarmas.
 - Ack manual después del commit; reintentos con `.retry` y `.dlq` (ADR-010); prefetch alineado con el pool de M0 (ADR-002).
 - Un mensaje que no cumple el contrato va a la DLQ sin reintentos, con alarma.
 - **Si M0 o `ssg_audit` no están disponibles, las APIs siguen funcionando:** los mensajes esperan en la cola o en el outbox y se insertan al volver. Solo se atrasa la ventana de monitoreo.
@@ -301,10 +307,11 @@ Reemplaza la pantalla de SmartSIG que generaba funciones y triggers (§1.1). Se 
   - **Datos sensibles:** se auditan como cualquier otro campo del agregado, con el valor ofuscado (§3.4); no se excluyen de la auditoría. Qué campos son sensibles (discapacidad, salud, ingresos; art. 47.3, incluidos los de los formularios de cada convocatoria en M02) se marca en el catálogo de la API al iniciar las pruebas del módulo, sin confirmación previa de PROCIENCIA.
 - **Política activa (`audit_policies`, en `ssg_audit`):** M0 guarda qué agregados opcionales están activos por API. La pantalla de «matricular» y «quitar» es suya (`PUT /v1/audit-policies/{api}/{aggregateType}`, rol `smr-auditor`), y cada cambio de la política queda en la propia auditoría (ver abajo).
 - **La política se aplica en M0 (ajuste 4, §1.3), no en cada API:**
-  - cada API envía siempre los `DATA_CHANGE` de todos los agregados de su catálogo, y cada mensaje dice si el agregado es obligatorio (`auditClass`: `MANDATORY` u `OPTIONAL`) y su estado por defecto;
-  - M0 guarda los obligatorios siempre y descarta los opcionales inactivos al consumir (§3.5.3). **Ningún cambio de política puede dejar de auditar un obligatorio**, porque M0 no consulta la política para ellos;
+  - cada API envía siempre los `DATA_CHANGE` de todos los agregados de su catálogo. **Desde el 22/12/2026 el mensaje no dice si el agregado es obligatorio** (formato del DBA, §3.4): lo dice `audit_policies`;
+  - **los obligatorios** los carga M0 desde su configuración (`smr.audit.mandatory-aggregates`, por API) en `audit_policies` al arrancar, con `is_mandatory` y `mandatory_reason`, sin borrar ni desactivar nada (`INSERT … ON CONFLICT DO UPDATE` que solo puede subir a obligatorio). **Ningún cambio de política puede dejar de auditar un obligatorio:** el `CHECK` `ck_audit_policies_mandatory` de la base exige `is_enabled` cuando `is_mandatory`;
+  - M0 guarda los obligatorios y los opcionales activos, y descarta los opcionales inactivos al consumir (§3.5.3);
   - M0 lee la política de su propia tabla con una caché en memoria de vida corta (por ejemplo 30 s, en `@ConfigurationProperties`): un cambio se aplica en todas sus instancias dentro de ese plazo;
-  - la primera vez que llega un agregado que no está en `audit_policies`, M0 lo registra con el estado por defecto del mensaje (`INSERT … ON CONFLICT DO NOTHING`). Así el catálogo de la pantalla se arma solo, sin coordinar despliegues; un agregado aparece en la pantalla con su primer cambio;
+  - **agregados sin clasificar (decidido el 22/12/2026):** la primera vez que llega un agregado que no está en `audit_policies`, M0 **guarda la entrada** (es mejor auditar de más) y lo registra como opcional activo (`is_mandatory` = `false`, `is_enabled` = `true`, `INSERT … ON CONFLICT DO NOTHING`). Queda «sin clasificar» mientras nadie lo revise: `NOT is_mandatory AND updated_at IS NULL` (el trigger del DBA llena `updated_at` en cada cambio). La pantalla los muestra aparte para que la UTI decida si siguen activos. Así el catálogo se arma solo, sin coordinar despliegues;
   - sin evento `audit-policy.changed.v1`, sin consumidores en cada API y sin llamada a M0 al arrancar: M0 no publica nada, y las APIs no dependen de M0 para auditar.
 - **Costo:** los opcionales inactivos viajan igual por el outbox y la cola hasta M0. Por eso el catálogo de cada API declara como opcionales solo agregados de poco movimiento (catálogos y configuración); los de mucho movimiento, como el autoguardado del formulario de postulación, no se declaran.
 - La pantalla muestra, por API, el catálogo de agregados auditables con su estado, como la lista de tablas matriculadas de SmartSIG. Como M0 es dueño de `audit_policies`, cada cambio de la política lo inserta él mismo como `DATA_CHANGE` en `audit_entries`, en la misma transacción.
@@ -423,21 +430,29 @@ Acuerdo de la reunión: cada herramienta guarda lo suyo y la base no se llena de
   - `service-template`: puerto `AuditTrail`, `AuditContext`, adaptador con el enmascarado (el cifrado que tenía se quita al adaptarla a ADR-030), filtro de `WRITE_REQUEST`, catálogo `smr.audit.aggregates`, relay del outbox (ADR-011) y exchange `smr.<api>.audit`, probado con RabbitMQ local;
   - solicitud al DBA de `ssg_audit` (`audit_entries`, `audit_policies`, particiones propuestas por año y permisos) en `docs/persistencia/solicitudes-dba.md` del repositorio `smr-audit-monitoring`, estado `Solicitada`;
   - contrato `audit-entry.v1` en `audit-monitoring-api/src/main/resources/asyncapi/audit-monitoring-audit-entries.yaml` del repositorio `smr-audit-monitoring` (17/12/2026), alineado con el mensaje que produce `service-template`.
+- **Hecho (22/12/2026):** el DBA creó `ssg_audit` en la base `prociencia` v1.1.0 (particiones mensuales, sellos y `pr_register_entry`); la solicitud del 16/12/2026 quedó reemplazada por la base y el contrato pasó a `audit-entry.v1` 2.0.0 con el formato del DBA (ADR-030 §5, punto 13).
 - **Pendientes:**
-  - entregar a Oswaldo (DBA) la solicitud y el script referencial, como se acordó en la reunión. La granularidad de las particiones la propone el DBA con la data histórica;
-  - que el DBA cree `outbox_events` en la base local de `service-template`, para probar el flujo completo;
+  - con el DBA, solo texto y restricciones: corregir los comentarios de `audit_policies` (punto 11), `audit_outbox.changes` y `fn_seal` (punto 13), y aceptar `M11` en el `CHECK` de `source_api` (punto 1);
   - en `service-template`:
+    - rehacer `infrastructure.audit` al formato del DBA (fila de `audit_outbox`) y quitar el cifrado del mensaje;
     - registrar en el logger `AUDIT` las lecturas de operaciones `x-smr-personal-data` y `x-smr-export` (§3.7; hoy el filtro solo cubre las escrituras);
-    - prueba de contrato que valide el mensaje serializado contra `audit-entry.v1`;
+    - prueba de contrato que valide el mensaje serializado contra `audit-entry.v1` 2.0.0;
     - métricas del relay para las alarmas de §3.7;
-  - crear M0 `audit-monitoring` (consumidor, política, ventana), cuando el DBA cree `ssg_audit`;
+  - construir M0 `audit-monitoring` a partir de `service-template`:
+    - consumidor de `smr.audit-monitoring.audit-entries` con `pr_register_entry` y la política (§3.6);
+    - carga de los obligatorios desde la configuración al arrancar;
+    - `fn_seal` cada 5 minutos y `pr_run_daily_maintenance` diario;
+    - contrato OpenAPI con la pantalla de política y la ventana `GET /v1/audit-entries` (`smr-auditor`);
+    - `audit-monitoring.properties` en `backend-config` con `svc_m00_audit` y la base `prociencia`;
+    - el consumo de servicios externos de la ventana espera a M10 y M07 (`provider-usage-summaries`);
   - con infraestructura:
-    - permisos de RabbitMQ por usuario;
-    - retención de 2 años de los grupos `AUDIT` y de Cognito;
+    - usuarios y permisos de RabbitMQ, exchanges `smr.<api>.audit` y la cola de M0 con su DLQ;
+    - retención de 2 años de los grupos `AUDIT` y de Cognito (este último solo para aplicaciones, ADR-029);
     - lista de correo y umbrales de las alarmas;
-    - en producción (plan Plus de Cognito, indicado por Fernando el 16/12/2026), activar la protección contra amenazas en modo *Audit-only* o *Full-function* y la exportación de `userAuthEvents` a CloudWatch, que la exige; en desarrollo (plan Lite) no se exporta;
     - activar o no pgAudit;
   - plazo total de `audit_entries` y del archivo de particiones, con PROCIENCIA.
+
+  La exportación de `userAuthEvents` de Cognito ya no cubre a los usuarios (ADR-029: sus sesiones las registra M01 como `SESSION`), así que deja de ser pendiente de esta decisión.
 
   La lista de agregados auditados y el inventario de datos sensibles no son pendientes con PROCIENCIA: se definen al iniciar las pruebas de cada módulo (§3.6).
 - **Verificación:**
