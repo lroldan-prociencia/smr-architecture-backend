@@ -53,7 +53,9 @@ La API de documentos (ADR-028) es **M11 `document-management`**, con usuario `sv
 
 ### 3.3 Base de datos, esquemas y usuarios
 
-Hay una base `smartsig` por ambiente, en una sola instancia de PostgreSQL. Cada servicio tiene su esquema y su usuario, y solo escribe en su esquema:
+Hay una base `prociencia` por ambiente, en una sola instancia de PostgreSQL. Cada servicio tiene su esquema y su usuario, y solo escribe en su esquema.
+
+**Ajustado el 22/12/2026:** la base se llama `prociencia`, no `smartsig`, como la instaló el DBA en AWS desarrollo (Aurora PostgreSQL 17.9, base SmartSIG v1.1.0, con M0 a M10; M11 `ssg_documents` sigue en preparación por el DBA). Ese nombre es el definitivo; los esquemas y los usuarios no cambian.
 
 | Servicio | Usuario | Esquema |
 | :-- | :-- | :-- |
@@ -81,7 +83,7 @@ Contraseñas:
 - en local, las del `.env` del paquete del DBA; el backend las lee de `backend-config` (ADR-007);
 - en QA y producción están en AWS Secrets Manager y llegan a la API como variables de entorno con los mismos nombres (`${DB_URL:...}`). ADR-007 no cambia.
 
-URL local: `jdbc:postgresql://localhost:<puerto>/smartsig`. El puerto lo muestra `levantar.bat`, normalmente 5433.
+URL desde el equipo del desarrollador: `jdbc:postgresql://localhost:5432/prociencia?sslmode=require`, con el túnel de AWS Session Manager abierto hacia la base de desarrollo (el puerto local puede cambiarse en `localPortNumber`). Las APIs que corren dentro de AWS no usan el túnel, sino la dirección interna (por coordinar con el DBA). Antes del 22/12/2026 la base corría en Docker con el paquete del DBA (`jdbc:postgresql://localhost:5433/smartsig`, `levantar.bat`).
 
 ### 3.4 Cambios de esquema
 
@@ -219,5 +221,22 @@ Revisado el 21/12/2026 contra el paquete `smartsig-db_v1.0.0` (scripts y `docs/`
     - guarda siempre `source_event_id`, aunque los `CHECK` no lo exijan para todas las fuentes, porque es lo que evita duplicados al consumir; lo verifica una prueba del adaptador de persistencia de M0.
 
     **Se pide al DBA solo una cosa:** corregir los comentarios de `audit_entries`, `audit_ingestion_checkpoints` y `source_api`, y el diccionario de tablas. Hoy dicen que el acceso de Cognito y pgAudit llega por CloudWatch, y deben decir que esos objetos quedan reservados y sin uso. Ya no se le pide quitar `audit_ingestion_checkpoints`, las fuentes `COGNITO` y `DB` ni `source_ref`, ni exigir `source_event_id` en todas las filas.
+11. **Política de auditoría sin eventos (ADR-026 §3.6) — encontrado el 22/12/2026 en la base v1.1.0 de AWS desarrollo.** El comentario de `ssg_audit.audit_policies` y el documento por módulo del DBA dicen que cada cambio de los opcionales «llega a las APIs por evento». Es el diseño que ADR-026 descartó: M0 no publica eventos, cada API envía todo su catálogo y M0 descarta los opcionales inactivos al consumir. La base ya está bien: consultado el catálogo con `svc_m00_audit`, `ssg_audit` solo tiene `audit_entries`, `audit_policies`, `audit_seals`, `audit_ingestion_checkpoints`, `flyway_schema_history`, `v_login_log` y `v_partition_status`, sin `audit_outbox`, `outbox_events`, `inbox_events`, `idempotency_keys` ni `shedlock`. Sin outbox, M0 no podría publicar ese evento, así que el error está solo en el concepto del texto. **Se pide al DBA:** corregir el comentario de `audit_policies` y el documento por módulo para que digan «M0 descarta los opcionales inactivos al consumir; no se publican eventos de política». No cambia la estructura.
+12. **M01 contra la base v1.1.0 (`ssg_security`) — revisado el 22/12/2026 en AWS desarrollo; decidido por Luis Roldan.**
+    - **Ya entregado por el DBA:** las tablas de los puntos 3, 4 y 5 están en la base. `login_verification_code` guarda un código por usuario como HMAC, con intentos y bloqueo. `trusted_device` guarda el SHA-256 y el vencimiento. El `CHECK` de `audit_outbox` admite las acciones de sesión del glosario y `end_reason_code` admite `REFRESH_REUSE`. Falta revisar la descripción de `session_token_hash` (punto 5 a).
+    - **Nombres: se adoptan los de la base.** El nombre de cada objeto lo decide el DBA (Oswaldo); el backend solo propone. Por eso los nombres son `app_user`, `role`, `user_role`, `menu_item`, `role_menu_item`, `user_session`, `trusted_device`, `org_unit`, `catalog`, `catalog_item`, `notification_template`, `notification` y `exchange_rate`. El glosario de M01 los usa. Los nombres del dominio no cambian (`User`, `MenuItem`, `OrganizationalUnit`, `MessageTemplate`): se traducen en los `<resultMap>`. `Institution` no tiene tabla propia: es `person` con `person_type = 'J'`.
+    - **Varios usuarios por persona.** Una persona puede tener una cuenta por tipo (`account_type`: `STAFF`, `PROJECT_LEAD`, `APPLICANT`, `EXTERNAL`). El `sub` del token es el `public_id` de `app_user`, así que una misma persona puede tener más de un `sub`. El ingreso busca por tipo, prefijo y `login_hash`. Los estados son los de la base: `PENDING_ACTIVATION`, `ACTIVE`, `LOCKED` y `DISABLED`. ADR-029 §3.2 está ajustado.
+    - **Una sola aplicación:** `application` tiene una sola fila, SMR. `menu_item` y `user_session` apuntan a ella, y el diseño de ADR-029 no cambia.
+    - **Contraseñas:** el `CHECK` de `user_credential` solo admite `$argon2id$…` o bcrypt, sin el prefijo `{id}` de `DelegatingPasswordEncoder`. M01 guarda el hash sin prefijo. La opción a) de ADR-029 §3.6 (`{legacy}`) no cabe en la base, así que las cuentas migradas nacen `PENDING_ACTIVATION` y se activan con `account_token` (opción b).
+    - **Bloqueo de cuenta:** se adopta el bloqueo fijo del DBA (`max_failed_attempts` = 5 y `lockout_minutes` = 15 en `account_type`); ADR-029 §3.8 está ajustado. Al DBA no se le pide nada.
+    - **Cuerpo de las plantillas en S3 (pendiente con infraestructura y el DBA):** `notification_template.body_s3_key` deja el texto en S3, así que M01 necesita leer S3. Entra en la primera versión, porque el código del segundo factor y la activación de cuentas se envían por correo. Propuesta: M01 lo lee desde el inicio por un puerto (`TemplateBodyStore`) con un adaptador de S3; en desarrollo, un adaptador que lee archivos del classpath; el cuerpo se guarda en caché en Redis (ADR-004). Hay que confirmar el bucket y el prefijo, el permiso de lectura de M01 (IRSA en EKS), si el bucket tiene versionado (cambiar el texto no queda en la auditoría de la base) y qué servicio envía los correos (¿SES?).
+    - **Alcance de la primera versión:** menú, roles, usuarios y datos básicos de la persona. El resto se completa en el camino y se revisa contra la base cuando toque:
+      - datos bancarios: no hay tabla en `ssg_security` y el DBA puso `payment_account` en M06, pero el glosario dice que solo M01 los escribe;
+      - cuentas `STAFF` sin persona (`ck_app_user_person`), cuando ADR-029 dice que el usuario siempre es una persona;
+      - `role.data_scope_code`, `user_role.org_unit_id` y la vigencia `valid_from`/`valid_to`;
+      - notificaciones: `announcement` y `push_device`;
+      - `user_delegation`, `staff_member`, `person_verification` y `exchange_rate`;
+      - los tipos `DATA_ACCESS`, `DATA_EXPORT`, `ACCESS_DENIED` y `PROCESSING_FAILURE` de `audit_outbox`, que ADR-026 manda a CloudWatch y M01 no usa.
+    - **La solicitud de M01 del 17/12/2026** (`smr-platform-security/docs/persistencia/solicitudes-dba.md`) queda reemplazada por la base v1.1.0.
 
 Revisar también contra la v1.0.0 las solicitudes ya entregadas de M0, M01 y M11.

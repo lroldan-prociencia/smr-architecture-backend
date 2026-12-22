@@ -89,7 +89,7 @@ Después de cambiar `.claude/`, regenera la guía de IA con `/actualizar-guia-ia
 
 - **Stack:** Java 25 y Spring Boot 4.1, arquitectura hexagonal en varios módulos Maven, PostgreSQL con MyBatis, RabbitMQ para eventos y colas, y Redis como caché.
 - **Sin DDL en el backend.** El DBA crea y cambia el esquema con Flyway, en su propio repositorio. Lo que un servicio necesita en la base se pide con `/solicitud-dba`, en `docs/persistencia/solicitudes-dba.md` del servicio.
-- **Estándar de base de datos del DBA ([ADR-030](docs/adr/ADR-030-nombre-smr-estandar-bd-dba.md)):** una base `smartsig`, un esquema `ssg_<x>` y un usuario `svc_mNN_<x>` por servicio. Toda transacción empieza con `util.set_context(...)`. Las tablas llevan `public_id`, `entity_id` y `row_version`, y fuera del servicio solo se expone `public_id`.
+- **Estándar de base de datos del DBA ([ADR-030](docs/adr/ADR-030-nombre-smr-estandar-bd-dba.md)):** una base `prociencia`, un esquema `ssg_<x>` y un usuario `svc_mNN_<x>` por servicio. Toda transacción empieza con `util.set_context(...)`. Las tablas llevan `public_id`, `entity_id` y `row_version`, y fuera del servicio solo se expone `public_id`.
 - **Nombres en inglés** en el código, la API y la base de datos, según el [glosario](.claude/rules/glosario.md). Las descripciones y los mensajes de negocio van en español.
 - **Credenciales fuera de Git.** En local van en `backend-config/`; en QA y producción llegan como variables de entorno desde AWS Secrets Manager.
 - **Sin código frontend.** La frontera con el frontend y con otros consumidores es el contrato OpenAPI de cada servicio.
@@ -98,4 +98,4 @@ Después de cambiar `.claude/`, regenera la guía de IA con `/actualizar-guia-ia
 
 - JDK 25. Cada servicio trae su Maven Wrapper (`mvnw`).
 - Python 3.10 o superior, para el script de sincronización y el generador de la guía de IA.
-- Para desarrollo local: la base `smartsig` del DBA, RabbitMQ con el vhost `smr`, Redis y la configuración de `backend-config/`.
+- Para desarrollo local: la base `prociencia` del DBA (AWS desarrollo, por el túnel), RabbitMQ con el vhost `smr`, Redis y la configuración de `backend-config/`.

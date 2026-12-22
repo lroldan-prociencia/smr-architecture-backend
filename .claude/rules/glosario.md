@@ -12,7 +12,7 @@ SMR reprograma SmartSIG módulo a módulo: los términos de negocio salen de su 
 | :--------------------------- | :----------------------- | :-------------------------------- | :------- |
 | Estado | `<Aggregate>Status` (`enum`) | `ContestStatus`, `status`, `status_code` | Columnas `esta_*`, `estado_*` |
 | Monto / Moneda | `Money` (`amount` + `currency`) | `Money`, `totalAmount`, `total_amount`, `currency_code` | `monto_*`, `moneda` |
-| Tipo de cambio | `ExchangeRate` | `ExchangeRate`, `exchange_rates` | `TipoCambioSBSJob` |
+| Tipo de cambio | `ExchangeRate` | `ExchangeRate`, `exchange_rate` (en `ssg_security`, registrado desde el evento de M10) | `TipoCambioSBSJob` |
 | Fuente de financiamiento | `FundingSource` | `fundingSourceId`, `funding_source_id` | `fuente` |
 | Identificador de correlación | `CorrelationId` | `correlationId`, `X-Correlation-Id` | — |
 | Clave de idempotencia | `IdempotencyKey` | `idempotencyKey`, `Idempotency-Key`, `idempotency_keys` | — |
@@ -36,19 +36,20 @@ SMR reprograma SmartSIG módulo a módulo: los términos de negocio salen de su 
 
 | Término de Negocio (Español) | Término Técnico (Inglés) | Ejemplos en Código / OpenAPI / BD | SmartSIG |
 | :--------------------------- | :----------------------- | :-------------------------------- | :------- |
-| Persona | `Person` | `Person`, `PersonId`, `/v1/persons` | `persona` |
-| Usuario | `User` | `User`, `userId` | `user_auth` |
-| Rol (global, sin entidad; un usuario tiene varios) | `Role` | `Role`, `user_roles`, código `smr-<role>`; claim `roles` del token emitido por M01 (ADR-029; antes grupos de Cognito, ADR-015) | `role`, `user_role` (no se migran) |
-| Opción de menú (una sola aplicación; se asigna por rol, nunca directo al usuario; solo muestra, no autoriza) | `MenuItem` | `MenuItem`, `menu_items`, `role_menu_items` | `menu`, `menu_role` (`user_menu` se elimina) |
+| Persona (natural o jurídica) | `Person` | `Person`, `PersonId`, `/v1/persons`, `person` (`person_type` `N`/`J`), `person_contact` | `persona` |
+| Usuario (una persona puede tener uno por tipo de cuenta; ADR-029 §3.2) | `User` | `User`, `userId`, `app_user`, `user_credential` | `user_auth` |
+| Tipo de cuenta (fija el prefijo de ingreso, el bloqueo y los plazos de sesión) | `AccountType` (`STAFF`, `PROJECT_LEAD`, `APPLICANT`, `EXTERNAL`) | `accountType`, `account_type` | tipo de `user_auth` (prefijo `DINA:` para postulantes) |
+| Rol (global, sin entidad; un usuario tiene varios) | `Role` | `Role`, `role`, `user_role`, código `smr-<role>`; claim `roles` del token emitido por M01 (ADR-029; antes grupos de Cognito, ADR-015) | `role`, `user_role` (no se migran) |
+| Opción de menú (una sola aplicación; se asigna por rol, nunca directo al usuario; solo muestra, no autoriza) | `MenuItem` | `MenuItem`, `menu_item`, `role_menu_item`, `v_user_menu` | `menu`, `menu_role` (`user_menu` se elimina) |
 | Sesión de usuario (renovación opaca rotativa) | `UserSession` | `UserSession`, `user_session`, `sid` | `user_sesion` |
-| Equipo confiable (omite el código del segundo factor durante un plazo) | `TrustedDevice` | `TrustedDevice`, `trusted_devices` | `user_dispositivo_seguro` |
-| Área / Unidad orgánica | `OrganizationalUnit` | `OrganizationalUnit`, `organizationalUnitId` | `area` |
-| Institución | `Institution` | `Institution`, `InstitutionId` | `institucion` |
-| Datos bancarios (cuentas de una persona o institución; varias por titular, con estado y moneda y campos por país: CCI, SWIFT, IBAN, CLABE, CBU, BSB, ABA, banco intermediario. Solo M01 los escribe; la API devuelve el número enmascarado salvo con permiso de pagos y registra cada cambio. M02, M03 y M06 guardan una copia congelada de la cuenta al validar cada pago o desembolso, para que un cambio posterior no lo altere) | `BankAccountDetails` | `BankAccountDetails`, `bankAccountDetailsId`, `/v1/persons/{personId}/bank-accounts` | `persona_cta_bco` (la escriben `core.api`, `sig.api` y `convocatoria.api`); copia congelada del pago a evaluadores en `conv_evaluador_pago_cta_bco` |
-| Ítem de catálogo (lista) | `CatalogItem` | `CatalogItem`, `CatalogItemId`, `/v1/catalog-items` | `lista` |
-| Tipo de catálogo (entidad; incluye los catálogos comunes que antes estaban dentro de las listas de los formularios: ubigeo, país, tipo de documento, sexo y áreas OCDE) | `CatalogType` | `catalogType` | `lista.entidad`; además grupos de `conv_lista` (`DISTRITO`, países) y los campos `ORIGEN-*`, `OCDE-*`, `POSTULANTE-TIPO_DOCUMENTO` y `POSTULANTE-SEXO` del formato |
-| Plantilla de mensaje | `MessageTemplate` | `MessageTemplate`, `messageTemplateId` | `message_template` |
-| Notificación | `Notification` | `Notification`, `/v1/notifications` | `notification`, `sig_notificacion` |
+| Equipo confiable (omite el código del segundo factor durante un plazo) | `TrustedDevice` | `TrustedDevice`, `trusted_device` | `user_dispositivo_seguro` |
+| Área / Unidad orgánica | `OrganizationalUnit` | `OrganizationalUnit`, `organizationalUnitId`, `org_unit` | `area` |
+| Institución | `Institution` | `Institution`, `InstitutionId` (en la base es `person` con `person_type = 'J'`) | `institucion` |
+| Datos bancarios (cuentas de una persona o institución; varias por titular, con estado y moneda y campos por país: CCI, SWIFT, IBAN, CLABE, CBU, BSB, ABA, banco intermediario. Solo M01 los escribe; la API devuelve el número enmascarado salvo con permiso de pagos y registra cada cambio. M02, M03 y M06 guardan una copia congelada de la cuenta al validar cada pago o desembolso, para que un cambio posterior no lo altere) | `BankAccountDetails` | `BankAccountDetails`, `bankAccountDetailsId`, `/v1/persons/{personId}/bank-accounts` (sin tabla en `ssg_security` en la base v1.1.0, donde el DBA la puso en M06 como `payment_account`; por revisar, ADR-030 §5 punto 12) | `persona_cta_bco` (la escriben `core.api`, `sig.api` y `convocatoria.api`); copia congelada del pago a evaluadores en `conv_evaluador_pago_cta_bco` |
+| Ítem de catálogo (lista) | `CatalogItem` | `CatalogItem`, `CatalogItemId`, `/v1/catalog-items`, `catalog_item` | `lista` |
+| Tipo de catálogo (entidad; incluye los catálogos comunes que antes estaban dentro de las listas de los formularios: ubigeo, país, tipo de documento, sexo y áreas OCDE) | `CatalogType` | `catalogType`, `catalog` | `lista.entidad`; además grupos de `conv_lista` (`DISTRITO`, países) y los campos `ORIGEN-*`, `OCDE-*`, `POSTULANTE-TIPO_DOCUMENTO` y `POSTULANTE-SEXO` del formato |
+| Plantilla de mensaje | `MessageTemplate` | `MessageTemplate`, `messageTemplateId`, `notification_template` | `message_template` |
+| Notificación | `Notification` | `Notification`, `/v1/notifications`, `notification` | `notification`, `sig_notificacion` |
 
 ### 1.3 M02 · `contest-submission-evaluation`
 
@@ -247,4 +248,5 @@ Documentos, versiones, almacenamiento en S3 y firma digital salieron de M01 a es
 ## 3. Regla de Mantenimiento del Glosario
 
 - Antes de nombrar un nuevo agregado, endpoint o tabla, verifica si el término ya existe en esta tabla.
+- **Los nombres de la base los decide el DBA:** el backend propone el nombre en `/solicitud-dba` y adopta el que queda en la base, aunque no sea el propuesto (por ejemplo, el singular `user_role` en vez de `user_roles`). En la columna de ejemplos va el nombre real de la base; el nombre del dominio no cambia y se traduce en el `<resultMap>`.
 - Si introduces un nuevo concepto de negocio en el dominio, búscalo primero en la documentación de SmartSIG y agrégalo aquí, en la sección de su módulo, para mantener la consistencia en todo el código y con el equipo de DBA.

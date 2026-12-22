@@ -6,7 +6,7 @@ Microservicio de **SMR (SmartSIG Robustecido)** de PROCIENCIA. Guarda los docume
 | :-- | :-- |
 | Módulo | M11 |
 | Ruta pública | `/document-management/v1/...` (detrás del API Gateway) |
-| Base de datos | `smartsig` · esquema `ssg_documents` · usuario `svc_m11_documents` |
+| Base de datos | `prociencia` · esquema `ssg_documents` · usuario `svc_m11_documents` |
 | Estado | En diseño: por ahora solo tiene documentación |
 
 ## Qué hace

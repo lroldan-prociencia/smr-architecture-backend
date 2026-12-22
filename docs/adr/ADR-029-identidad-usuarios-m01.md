@@ -91,28 +91,33 @@ Restricciones que siguen vigentes:
 
 ### 3.2 Modelo de `access` en M01
 
-- **`User`:**
-  - enlazado a `Person`;
-  - con estado (`ACTIVE`, `LOCKED`, `INACTIVE`);
-  - guarda el hash de la contraseña y los datos del segundo factor (§3.5);
-  - su identificador opaco (`userId`) es el `sub` del token.
+> **Ajustado el 22/12/2026 (base v1.1.0 del DBA, ADR-030 §5 punto 12):** se adoptan los nombres de la base, que decide el DBA. Una persona puede tener varios usuarios, uno por tipo de cuenta. `application` existe y tiene una sola fila. Las contraseñas se guardan sin prefijo.
+
+- **`User`** (tabla `app_user`):
+  - enlazado a `Person`. Una persona puede tener varios usuarios, uno por tipo de cuenta (`account_type`: `STAFF`, `PROJECT_LEAD`, `APPLICANT`, `EXTERNAL`). Se ingresa con tipo, prefijo y usuario (`login_hash`);
+  - con estado `PENDING_ACTIVATION`, `ACTIVE`, `LOCKED` o `DISABLED`;
+  - guarda el hash de la contraseña (`user_credential`, Argon2id sin prefijo) y los datos del segundo factor (§3.5);
+  - su identificador opaco (`userId`, el `public_id`) es el `sub` del token. Una misma persona puede tener más de un `sub`.
 - **`Role`:**
   - catálogo de roles de SMR, con código `smr-<role>` en inglés y `kebab-case` (ADR-015 §3.3);
-  - un usuario tiene varios roles (`user_roles`).
+  - un usuario tiene varios roles (`user_role`).
 - **`MenuItem`:**
-  - árbol de opciones de una sola aplicación: código, nombre, ruta del frontend, orden, padre y estado;
-  - `role_menu_items` dice qué opciones ve cada rol.
+  - árbol de opciones de una sola aplicación: código, nombre, ruta del frontend, orden, padre y estado (`menu_item`);
+  - `role_menu_item` dice qué opciones ve cada rol.
+- **Una sola aplicación:** la base trae la tabla `application`, y `menu_item` y `user_session` apuntan a ella. SMR usa una sola fila.
 - **Lo que no se crea:**
   - menú asignado directo al usuario;
-  - permisos por acción;
-  - tabla de aplicaciones;
-  - entidad en el rol.
+  - permisos por acción (`permission`, `role_permission` y `v_user_permission` quedan sin uso);
+  - entidad en el rol. La base pone `entity_id` en `role`, pero SMR usa una sola entidad (ADR-030 §3.6).
+- **Por revisar en el camino (ADR-030 §5 punto 12):**
+  - `data_scope_code`, `org_unit_id` y la vigencia de `user_role`;
+  - las cuentas `STAFF` sin persona que admite la base.
 - **El menú solo muestra; no autoriza.** Cada API autoriza en el servidor con el rol del token (§3.4). Que una opción no esté en el menú no protege nada.
 - **Auditoría de cambios:** son agregados auditados obligatorios y cada cambio va a M0 como `DATA_CHANGE` por el outbox (ADR-026):
   - `User`: sin el hash de la contraseña ni el código, que son secretos;
-  - `user_roles`;
+  - `user_role`;
   - `Role`;
-  - `role_menu_items`.
+  - `role_menu_item`.
 
 ### 3.3 Token del usuario: lo emite M01
 
@@ -262,6 +267,8 @@ Se reproduce la lógica de SmartSIG (`user_auth.codigo_verificacion_login`, `use
   - **a)** migrar el hash con prefijo `{legacy}` en un `DelegatingPasswordEncoder` y volver a calcularlo con Argon2 en el primer ingreso correcto;
   - **b)** no migrarlo y pedir una contraseña nueva por correo en el primer ingreso.
 
+  **Ajustado el 22/12/2026:** la base v1.1.0 solo admite hashes `$argon2id$…` o bcrypt, sin prefijo (`CHECK` de `user_credential`), así que la opción a) no cabe y queda la b). La cuenta migrada nace `PENDING_ACTIVATION` y se activa con un `account_token` (`ACTIVATION`) enviado por correo.
+
   En los dos casos:
   - **nunca se migra la regla de SmartSIG que acepta cualquier contraseña de las cuentas tipo 3 (`DINA:%`)** (`BytssPasswordEncoder`);
   - esas cuentas no se migran con contraseña (ADR-015 §3.6).
@@ -313,7 +320,8 @@ Este diseño tiene cuatro riesgos, marcados R1 a R4 en el diagrama del flujo del
   - Para limitar el uso a la aplicación de SMR: CORS solo para sus dominios, límite por IP en el gateway y WAF.
 - **R2 · Rutas sin token en M01** (inicio de sesión, código, renovación y recuperación): fuerza bruta y enumeración de cuentas. **Se reduce:**
   - Límite por IP en el gateway y por cuenta en M01, con contadores en Redis (protección ante picos, ADR-004).
-  - Bloqueo progresivo y CAPTCHA después de 3 fallos.
+  - Bloqueo fijo de la cuenta, como lo dejó el DBA (ajustado el 22/12/2026; antes era progresivo). Al llegar a `max_failed_attempts` fallos (5) la cuenta queda bloqueada `lockout_minutes` minutos (15). Los dos valores están en `account_type`, por tipo de cuenta, y se cambian sin migración. M01 los lee de la base, no de `@ConfigurationProperties`.
+  - CAPTCHA después de 3 fallos. Lo maneja M01 y no depende de la base.
   - Misma respuesta y mismo tiempo si la cuenta no existe: Argon2 contra un hash ficticio.
   - Recuperación con respuesta neutra («si la cuenta existe, te enviamos un correo»).
   - Un código nuevo del segundo factor anula el anterior.
